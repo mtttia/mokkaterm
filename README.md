@@ -1,16 +1,230 @@
-# MokkaTerm — spike 0.1
+# MokkaTerm
 
-Progetto iniziale di un emulatore di terminale; [project.md](project.md) è la specifica di riferimento. La milestone 0.1 è **in corso**: questo workspace contiene solo uno spike PTY, non un'applicazione utilizzabile.
+MokkaTerm è un **emulatore di terminale desktop sperimentale**, scritto in Rust, con tab e pannelli multipli. Ogni pannello avvia una shell indipendente su uno pseudoterminale (PTY); la finestra disegna il contenuto interpretato dal motore di Alacritty.
 
-## Prerequisiti e verifica
+Il progetto è un prototipo in sviluppo per macOS, Linux e Windows (testato solamente su macOS). La chiusura dei gruppi di processi discendenti è incompleta. **Non usare questa versione per sessioni importanti.** La specifica e gli obiettivi del progetto sono in [docs/project.md](docs/project.md).
 
-Rust stable e Cargo; per i test PTY Unix servono `/bin/sh` e `stty`. Su macOS ARM64 è stato usato Rust 1.96.0. Per scaricare le dipendenze serve accesso a crates.io.
+## Interfaccia
+
+![Vista del terminale MokkaTerm](docs/screenshots/terminal.png)
+
+Le immagini mostrano la GUI implementata su macOS; colori, font, trasparenza e dettagli dei componenti possono variare nel programma effettivo.
+
+| Pannelli indipendenti | Impostazioni di aspetto |
+| --- | --- |
+| ![Due pannelli sovrapposti](docs/screenshots/pannelli.png) | ![Impostazioni di tema e opacità](docs/screenshots/impostazioni.png) |
+
+La finestra di conferma dell'incolla permette di controllare e modificare il testo prima di inviarlo alla sessione:
+
+![Finestra di conferma dell'incolla](docs/screenshots/incolla.png)
+
+## Funzionalità
+
+### Terminale e shell
+
+- Avvio della shell predefinita come login shell o di un programma e profilo configurati esplicitamente. MokkaTerm rispetta gli argomenti, la directory e le variabili d'ambiente configurate e non modifica i file della shell.
+- Emulazione basata su `alacritty_terminal`: griglia a celle, sequenze ANSI/VT, colori a 16 e 256 colori e true color, cursore, wrapping, alternate screen e storico configurabile fino a 10.000 righe.
+- Supporto a testo UTF-8, caratteri combinanti e caratteri larghi; selezione automatica di un Nerd Font monospace installato, con fallback al font di sistema e famiglia configurabile.
+- Selezione del testo con il mouse, copia, scorrimento dello storico e supporto ai principali eventi del mouse richiesti dalle applicazioni terminali. Con il mouse reporting attivo, tieni premuto `Shift` per selezionare il testo.
+- Risposte del terminale a richieste di posizione del cursore, colori e dimensioni dell'area di testo; modalità application cursor, focus reporting e bracketed paste quando richieste dall'applicazione in esecuzione.
+- Su macOS il segnale terminale **BEL** richiede attenzione tramite l'icona nel Dock quando l'app è inattiva. Puoi provarlo con `printf '\a'`. Per ricevere il segnale alla fine di un'attività, il programma deve effettivamente inviare BEL: una notifica esterna, ad esempio quella configurata da Codex, non viene intercettata automaticamente.
+
+### Tab e pannelli
+
+- Creazione, chiusura, rinomina, riordino e selezione delle tab. La barra scorre orizzontalmente; su macOS è integrata nella barra del titolo, su Linux compare con almeno due tab.
+- Split ricorsivi affiancati o sovrapposti. Ogni pannello mantiene la propria shell, il PTY e lo stato terminale; i pannelli non visibili continuano a ricevere output mentre l'app è aperta.
+- Focus, spostamento, ridimensionamento, chiusura, rinomina e massimizzazione temporanea dei pannelli. Un pannello può essere spostato in una nuova tab. Quando la tab contiene un solo pannello, la sua intestazione è nascosta.
+- Le dimensioni del pannello vengono tradotte in righe e colonne e propagate al PTY. Quando una sessione termina, il pannello viene rimosso; se era l'ultimo della tab, si chiude anche la tab.
+- La chiusura di una tab chiede conferma quando sono individuati processi attivi o non è possibile verificare lo stato. La chiusura di un pannello richiede conferma.
+
+La verifica dei processi è una fotografia dello stato al momento del controllo: può cambiare prima della chiusura. I comandi builtin possono non essere distinguibili da una shell inattiva e le shell non riconosciute vengono considerate da confermare.
+
+### Aspetto e controlli
+
+- Modalità chiara, scura o legata all'aspetto del sistema. Sono disponibili sei preset scuri — Midnight, Graphite, Deep sea, Aubergine, Dusk e Ghostty — e cinque chiari — Cloud, Paper, Mist, Sand e Frost.
+- Opacità dello sfondo regolabile dalle impostazioni, da **50% a 100%**; il valore predefinito è **92%**. La visibilità dell'effetto dipende dal sistema e da ciò che si trova dietro la finestra.
+- Font e dimensione del testo configurabili nel file TOML. I preset modificano sfondo, testo predefinito e cursore; Ghostty imposta anche la propria palette ANSI, che può essere modificata dalle sequenze del terminale.
+- Barra inferiore con modalità TAB, PANE e RESIZE. I comandi e le singole direzioni sono cliccabili e disponibili anche da tastiera. In modalità PANE e RESIZE, le frecce e `h`, `j`, `k`, `l` si possono ripetere fino a `Esc`.
+- Impostazioni raggiungibili dall'icona in basso a destra o dalla scorciatoia di piattaforma. Le scelte di aspetto vengono salvate nella configurazione.
+
+### Incolla e protezioni
+
+Ogni incolla nel terminale apre una finestra con un campo di testo multilinea modificabile. **Cancella** chiude la finestra; **Incolla** invia il testo modificato al pannello originale. `Esc` annulla, mentre `Cmd-Invio` su macOS o `Ctrl-Invio` su Linux conferma. Il campo usa il componente `Input` multilinea di `gpui-component`.
+
+Prima dell'invio vengono rimossi i caratteri di controllo non testuali. Il testo oltre **65.536 byte** viene rifiutato; anche il testo multilinea viene rifiutato se l'applicazione nel pannello non ha abilitato bracketed paste. Il messaggio nella finestra indica il motivo del rifiuto. La modalità bracketed paste aggiunge i delimitatori previsti dal protocollo.
+
+OSC 52 è disabilitato. Le sequenze OSC oltre 4.096 byte vengono scartate fino al terminatore, per limitare la memoria usata dal parser.
+
+### Stato e funzionalità future
+
+Le tab, i nomi dei pannelli e il layout esistono per la durata della sessione corrente. Non sono ripristinati al riavvio; i processi non sopravvivono alla chiusura dell'app come farebbero con un daemon di multiplexing.
+
+Il crate `mokkaterm-workspace` contiene un modello serializzabile di workspace e layout, ma la GUI non espone ancora la gestione o il ripristino dei workspace. Pannelli flottanti o impilati, detach/reattach, plugin, editor di temi personalizzati e modifica delle scorciatoie sono funzionalità future. Le pagine *concept* del file FigCraft possono rappresentare anche queste proposte.
+
+## Roadmap
+
+Le prossime funzionalità sono elencate nell'ordine previsto. Sono obiettivi di sviluppo e non fanno ancora parte della versione attuale.
+
+1. **Tema personalizzato:** creare e configurare un tema oltre ai preset disponibili.
+2. **Scorciatoie personalizzate:** configurare le combinazioni di tastiera in base alle proprie preferenze.
+3. **Redesign delle impostazioni:** riorganizzare l'interfaccia delle impostazioni per rendere più agevole la configurazione.
+4. **Supporto ai plugin:** introdurre un sistema di estensioni per aggiungere funzionalità a MokkaTerm.
+5. **Ottimizzazione per Linux e Windows:** migliorare e validare l'esperienza su Linux e introdurre il supporto a Windows in una fase successiva al perimetro iniziale.
+
+## Uso
+
+### Requisiti e avvio
+
+Servono una toolchain Rust con supporto all'**edizione 2024** e Cargo. Su macOS servono inoltre Xcode e i relativi strumenti a riga di comando; la configurazione GPUI usa shader compilati a runtime. Su Linux servono le dipendenze di sistema per i backend GPUI Wayland e X11. La compilazione iniziale scarica le dipendenze da crates.io.
+
+Dalla root del repository:
 
 ```sh
 cargo build --workspace
+cargo run -p mokkaterm
+```
+
+All'avvio viene aperta la shell configurata, oppure la shell predefinita del sistema. Il primo avvio può richiedere tempo per la compilazione delle dipendenze.
+
+### Modalità della barra inferiore
+
+La barra mostra le azioni disponibili. Su macOS premi `Option-T`, `Option-P` o `Option-N`; su Linux usa `Alt-T`, `Alt-P` o `Alt-N`. Puoi anche selezionare le modalità e le azioni con il mouse.
+
+| Modalità | Comandi |
+| --- | --- |
+| **TAB** | `n` nuova tab; `←` / `→` cambia tab; `x` chiudi; `r` rinomina. |
+| **PANE** | `n` nuovo pannello sotto quello attivo; frecce per spostarlo; `h` / `j` / `k` / `l` per spostare il focus a sinistra / in basso / in alto / a destra; `x` chiudi; `c` rinomina. |
+| **RESIZE** | Le frecce espandono il bordo nella direzione indicata; `h` / `j` / `k` / `l` riducono rispettivamente il bordo sinistro / inferiore / superiore / destro. Se non esiste uno split su quel bordo, il layout resta invariato. |
+
+Le azioni direzionali di PANE e RESIZE restano attive e ripetibili fino a `Esc`; le altre azioni riconosciute escono dalla modalità. `Esc` chiude qualsiasi modalità. Nella rinomina `Invio` conferma e `Esc` annulla; un nome vuoto conserva quello attuale. Le combinazioni `Ctrl-T`, `Ctrl-P` e `Ctrl-N` restano disponibili alla shell.
+
+### Scorciatoie principali
+
+| Azione | macOS | Linux |
+| --- | --- | --- |
+| Nuova tab | `Cmd-T` | `Ctrl-Shift-T` |
+| Chiudi tab | `Cmd-W` | `Ctrl-Shift-W` |
+| Rinomina tab | `Cmd-Shift-R` | `Ctrl-Shift-R` |
+| Riordina tab | `Cmd-Option-Shift-PageUp` / `PageDown` | `Ctrl-Alt-Shift-PageUp` / `PageDown` |
+| Tab successiva / precedente | `Ctrl-Tab` / `Ctrl-Shift-Tab`; `Cmd-Shift-]` / `Cmd-Shift-[` | `Ctrl-Tab` / `Ctrl-Shift-Tab` |
+| Dividi affiancato | `Cmd-D` | `Ctrl-Shift-D` |
+| Dividi sopra e sotto | `Cmd-Shift-D` | `Ctrl-Alt-Shift-D` |
+| Chiudi pannello | `Cmd-Shift-W` | `Ctrl-Alt-Shift-W` |
+| Massimizza / ripristina pannello | `Cmd-Shift-Invio` | `Ctrl-Shift-Invio` |
+| Sposta pannello in una nuova tab | `Cmd-Shift-E` | `Ctrl-Shift-E` |
+| Cambia pannello | `Cmd-Option-←` / `→` | `Ctrl-Alt-←` / `→` |
+| Sposta pannello | `Cmd-Option-Shift-←` / `→` | `Ctrl-Alt-Shift-←` / `→` |
+| Ridimensiona pannello | `Cmd-Option-↑` / `↓` | `Ctrl-Alt-↑` / `↓` |
+| Impostazioni | `Cmd-,` | `Ctrl-Shift-,` |
+| Scorri storico | `Shift-PageUp` / `Shift-PageDown` | `Shift-PageUp` / `Shift-PageDown` |
+| Sposta il cursore per parola | `Option-←` / `→` | `Alt-←` / `→` |
+| Copia / incolla | `Cmd-C` / `Cmd-V` | `Ctrl-Shift-C` / `Ctrl-Shift-V` |
+
+Nelle impostazioni, `1`, `2` e `3` selezionano rispettivamente sistema, chiaro e scuro; `Esc` torna al terminale. Durante la selezione, `Shift`-clic estende il testo selezionato; il mouse vicino al bordo o la rotella permettono di scorrere lo storico.
+
+## Configurazione
+
+MokkaTerm legge `mokkaterm/config.toml` nella directory di configurazione della piattaforma:
+
+- **macOS:** `~/Library/Application Support/mokkaterm/config.toml`
+- **Linux:** `$XDG_CONFIG_HOME/mokkaterm/config.toml`, oppure `~/.config/mokkaterm/config.toml` se `XDG_CONFIG_HOME` non è impostata.
+
+Se il file non esiste, l'app usa i valori predefiniti senza crearlo. Il caricamento rifiuta chiavi sconosciute, valori non validi e versioni diverse da `1`; un errore di configurazione interrompe l'avvio. Le modifiche dalle impostazioni vengono validate e salvate con sostituzione atomica.
+
+```toml
+version = 1
+# default_profile = "work"
+
+[appearance]
+theme = "system"            # system, dark, light
+dark_palette = "midnight"   # midnight, graphite, deep-sea, aubergine, dusk, ghostty
+light_palette = "cloud"     # cloud, paper, mist, sand, frost
+font_family = "auto"        # Nerd Font monospace, se disponibile
+font_size = 14.0            # da 8.0 a 36.0
+background_opacity = 0.92   # da 0.50 a 1.00
+
+[terminal]
+scrollback = 10000          # da 0 a 10000 righe
+
+[shell]
+# program = "/bin/zsh"      # omesso: shell predefinita come login shell
+# args = ["-i"]             # richiede program esplicito
+# directory = "/percorso/esistente"
+# [shell.env]
+# EDITOR = "vim"
+
+# [profiles.work]
+# program = "/bin/zsh"
+# args = ["-i"]
+# directory = "/percorso/esistente"
+```
+
+I profili nominati si definiscono in `[profiles.nome]` e si selezionano con `default_profile`; senza un profilo selezionato viene usata la sezione `[shell]`. Se specifichi `program`, aggiungi ad `args` le opzioni desiderate, comprese quelle per una login shell. `TERM` e `COLORTERM` sono gestite da MokkaTerm e non possono essere sovrascritte in `[shell.env]`.
+
+Con `font_family = "auto"`, l'app cerca un Nerd Font monospace e, se non lo trova, usa un font di sistema. I prompt della shell normalmente non comunicano al terminale quale font scegliere: per usarne uno preciso inserisci il nome della famiglia. Se la shell non fornisce `cls`, puoi aggiungere `alias cls=clear` alla sua configurazione; MokkaTerm non aggiunge alias automaticamente.
+
+## Architettura e dettagli tecnici
+
+### Stack
+
+| Area | Implementazione |
+| --- | --- |
+| Linguaggio e build | Rust, edizione 2024; workspace Cargo. |
+| Interfaccia | GPUI 0.2.2; `gpui-component` 0.5.1 per il campo di testo multilinea nella conferma dell'incolla. |
+| Emulazione | `alacritty_terminal` 0.26 per parser VT, griglia, modalità e stato terminale. |
+| Processi e I/O | `portable-pty` 0.9 per PTY e shell; `sysinfo` per la verifica dei processi prima della chiusura. |
+| Concorrenza | Thread dedicati, canali limitati di `std::sync::mpsc` e `async-channel` per il passaggio degli eventi alla GUI. |
+| Configurazione | `serde` e `toml`; `dirs` per i percorsi e `tempfile` per il salvataggio atomico. |
+| Integrazione macOS | `objc2` e AppKit per la richiesta di attenzione del Dock e il trascinamento della finestra. |
+
+### Flusso di una sessione
+
+```mermaid
+flowchart LR
+    User["Tastiera / mouse"] --> UI["GUI GPUI\nTab e pannelli"]
+    UI -->|"input e resize"| PTY["Sessione PTY\nportable-pty"]
+    PTY <--> Shell["Shell e processi"]
+    PTY -->|"output a blocchi"| Bridge["Thread e canali limitati"]
+    Bridge --> VT["Parser e griglia\nalacritty_terminal"]
+    VT -->|"celle ed eventi"| UI
+    VT -->|"risposte del terminale"| PTY
+    Config["config.toml"] --> UI
+    Config --> PTY
+```
+
+Il reader PTY esegue letture bloccanti in un thread dedicato; un controller gestisce scritture, ridimensionamento e ciclo di vita del processo figlio. Le code limitate applicano backpressure all'output. Un bridge porta gli eventi alla GUI, che elabora i blocchi in gruppi e aggiorna il rendering. Le richieste di risposta prodotte dal motore terminale vengono scritte nel PTY.
+
+Ogni pannello associa una vista GPUI a una sessione e al relativo motore terminale. Il layout è un albero ricorsivo di pannelli e split; il crate workspace calcola posizioni, proporzioni e dimensioni minime. La vista attiva riceve l'input, mentre le altre sessioni aperte continuano a elaborare l'output.
+
+Alla shell vengono impostate le variabili `TERM=xterm-256color`, `COLORTERM=truecolor` e `TERM_PROGRAM=MokkaTerm`. L'input del terminale e le risposte al programma passano attraverso il PTY; MokkaTerm non reimplementa comandi come `cd`, `git` o `ssh`.
+
+### Struttura del repository
+
+```text
+MokkaTerm.figcraft          Design: GUI implementata, concept e archivio
+Cargo.toml                  Workspace Cargo
+crates/
+  app/                      Finestra GPUI, rendering, input, tab e pannelli
+  terminal/                 Adapter del motore VT, griglia e selezione
+  pty/                      PTY, thread di I/O e verifica attività processi
+  config/                   Preferenze TOML, validazione e salvataggio
+  workspace/                Modello e operazioni su workspace e layout
+  */tests/                  Test dei rispettivi crate
+docs/
+  project.md                Specifica e direzione del progetto
+  screenshots/              Esportazioni FigCraft usate in questo README
+```
+
+Il modello workspace è separato dalla GUI e include validazione e serializzazione dello stato. L'app corrente usa il layout in memoria; la presenza del modello non implica il ripristino delle sessioni nell'interfaccia.
+
+### Verifiche
+
+```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Non esiste ancora un comando per aprire una finestra: GUI, shell interattiva, parser VT e rendering sono da realizzare. L'esito e il perimetro delle verifiche sono in [docs/validation-0.1.md](docs/validation-0.1.md); decisioni e piano sono in [docs/adr/0001-stack.md](docs/adr/0001-stack.md).
+I test coprono, tra le altre cose, parser e risposte terminali, configurazione, PTY reali, layout e scorciatoie. Alcuni test sono marcati come manuali o dipendono da strumenti installati localmente. Le verifiche automatiche non sostituiscono la prova interattiva della GUI, delle combinazioni di tastiera, dell'IME e dei diversi backend Linux.
+
+Il processo figlio diretto viene terminato e raccolto quando necessario; la gestione completa dei discendenti e dei gruppi di processi è ancora da definire e validare. Il supporto dichiarato alle piattaforme e la matrice di compatibilità con programmi terminali restano da verificare.

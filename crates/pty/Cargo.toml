@@ -7,3 +7,9 @@ publish = false
 [dependencies]
 anyhow = "1"
 portable-pty = "0.9"
+sysinfo = { version = "0.31.4", default-features = false, features = ["system"] }
+
+[dev-dependencies]
+mokkaterm-terminal = { path = "../terminal" }
+alacritty_terminal = { version = "0.26", default-features = false }
+tempfile = "3"

@@ -1,0 +1,361 @@
+use mokkaterm_workspace::{
+    Axis, Layout, PaneId, SessionDescriptor, SessionId, Tab, TabId, VERSION, Workspace,
+    WorkspaceId, WorkspaceState,
+};
+
+fn pane(n: u64) -> Layout {
+    Layout::Pane {
+        pane_id: PaneId(n),
+        session_id: SessionId(n),
+        session: SessionDescriptor::default(),
+    }
+}
+fn state() -> WorkspaceState {
+    WorkspaceState {
+        version: VERSION,
+        active_workspace: WorkspaceId(1),
+        workspaces: vec![Workspace {
+            id: WorkspaceId(1),
+            name: "Development".into(),
+            active_tab: TabId(1),
+            tabs: vec![Tab {
+                id: TabId(1),
+                name: "Shell".into(),
+                focused: PaneId(1),
+                layout: pane(1),
+            }],
+        }],
+    }
+}
+#[test]
+fn nested_split_and_removal_collapse_tree() -> anyhow::Result<()> {
+    let mut layout = pane(1);
+    layout.split(
+        PaneId(1),
+        Axis::Horizontal,
+        0.4,
+        PaneId(2),
+        SessionId(2),
+        SessionDescriptor::default(),
+    )?;
+    layout.split(
+        PaneId(2),
+        Axis::Vertical,
+        0.5,
+        PaneId(3),
+        SessionId(3),
+        SessionDescriptor::default(),
+    )?;
+    assert!(layout.contains_pane(PaneId(3)));
+    layout.remove(PaneId(2))?;
+    assert!(!layout.contains_pane(PaneId(2)));
+    assert!(layout.contains_pane(PaneId(3)));
+    layout.remove(PaneId(3))?;
+    assert_eq!(layout, pane(1));
+    assert!(layout.remove(PaneId(1)).is_err());
+    Ok(())
+}
+#[test]
+fn invalid_edits_leave_layout_unchanged() {
+    let mut layout = pane(1);
+    let original = layout.clone();
+    for ratio in [0.0, 1.0, f32::NAN, f32::INFINITY] {
+        assert!(
+            layout
+                .split(
+                    PaneId(1),
+                    Axis::Horizontal,
+                    ratio,
+                    PaneId(2),
+                    SessionId(2),
+                    SessionDescriptor::default()
+                )
+                .is_err()
+        );
+        assert_eq!(layout, original);
+    }
+    assert!(
+        layout
+            .split(
+                PaneId(1),
+                Axis::Vertical,
+                0.5,
+                PaneId(1),
+                SessionId(2),
+                SessionDescriptor::default()
+            )
+            .is_err()
+    );
+    assert!(
+        layout
+            .split(
+                PaneId(9),
+                Axis::Vertical,
+                0.5,
+                PaneId(2),
+                SessionId(2),
+                SessionDescriptor::default()
+            )
+            .is_err()
+    );
+    assert_eq!(layout, original);
+}
+#[test]
+fn state_round_trips_and_rejects_corruption_and_invalid_references() -> anyhow::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("state/workspaces.toml");
+    assert!(WorkspaceState::load(&path)?.is_none());
+    let mut expected = state();
+    expected.workspaces[0].tabs[0].layout.split(
+        PaneId(1),
+        Axis::Vertical,
+        0.5,
+        PaneId(2),
+        SessionId(2),
+        SessionDescriptor::default(),
+    )?;
+    expected.save(&path)?;
+    assert_eq!(WorkspaceState::load(&path)?, Some(expected.clone()));
+    expected.workspaces[0].tabs[0].focused = PaneId(99);
+    assert!(expected.save(&path).is_err());
+    assert!(WorkspaceState::load(&path)?.is_some());
+    std::fs::write(&path, "not = [ valid")?;
+    assert!(WorkspaceState::load(&path).is_err());
+    Ok(())
+}
+#[test]
+fn state_rejects_duplicate_sessions_and_invalid_active_workspace() {
+    let mut s = state();
+    let mut duplicate = s.workspaces[0].tabs[0].clone();
+    duplicate.id = TabId(2);
+    s.workspaces[0].tabs.push(duplicate);
+    assert!(s.validate().is_err());
+    s.workspaces[0].tabs.pop();
+    s.active_workspace = WorkspaceId(99);
+    assert!(s.validate().is_err());
+}
+
+#[test]
+fn workspace_and_tab_operations_preserve_invariants() -> anyhow::Result<()> {
+    let mut s = state();
+    let other = Workspace {
+        id: WorkspaceId(2),
+        name: "Personal".into(),
+        active_tab: TabId(2),
+        tabs: vec![Tab {
+            id: TabId(2),
+            name: "Second".into(),
+            focused: PaneId(2),
+            layout: pane(2),
+        }],
+    };
+    s.create_workspace(other)?;
+    assert_eq!(s.active_workspace, WorkspaceId(2));
+    s.switch_workspace(WorkspaceId(1))?;
+    let new_tab = Tab {
+        id: TabId(3),
+        name: "logs".into(),
+        focused: PaneId(3),
+        layout: pane(3),
+    };
+    s.create_tab(WorkspaceId(1), new_tab)?;
+    s.rename_tab(WorkspaceId(1), TabId(3), "Logs".into())?;
+    s.reorder_tab(WorkspaceId(1), TabId(3), 0)?;
+    assert_eq!(s.workspaces[0].tabs[0].id, TabId(3));
+    s.select_tab(WorkspaceId(1), TabId(1))?;
+    s.close_tab(WorkspaceId(1), TabId(1))?;
+    assert_eq!(s.workspaces[0].active_tab, TabId(3));
+    let previous = s.clone();
+    assert!(s.rename_workspace(WorkspaceId(1), " ".into()).is_err());
+    assert_eq!(s, previous);
+    s.delete_workspace(WorkspaceId(1))?;
+    assert_eq!(s.active_workspace, WorkspaceId(2));
+    assert!(s.delete_workspace(WorkspaceId(2)).is_err());
+    Ok(())
+}
+
+#[test]
+fn layout_placements_obey_axis_minimum_and_cover_viewport() -> anyhow::Result<()> {
+    let mut layout = pane(1);
+    layout.split(
+        PaneId(1),
+        Axis::Horizontal,
+        0.99,
+        PaneId(2),
+        SessionId(2),
+        SessionDescriptor::default(),
+    )?;
+    layout.split(
+        PaneId(2),
+        Axis::Vertical,
+        0.5,
+        PaneId(3),
+        SessionId(3),
+        SessionDescriptor::default(),
+    )?;
+    let positions = layout.placements(80, 24, 10, 4)?;
+    assert_eq!(positions.len(), 3);
+    assert_eq!(positions[0].rect.columns, 70);
+    assert_eq!(positions[1].rect.columns, 10);
+    assert_eq!(positions[1].rect.lines + positions[2].rect.lines, 24);
+    assert_eq!(positions[1].rect.x, 70);
+    assert_eq!(positions[2].rect.y, positions[1].rect.lines);
+    assert!(layout.placements(19, 24, 10, 4).is_err());
+    assert!(layout.placements(80, 7, 10, 4).is_err());
+    Ok(())
+}
+
+#[test]
+fn state_load_rejects_oversized_files() -> anyhow::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("huge.toml");
+    std::fs::write(&path, vec![b'x'; 4 * 1024 * 1024 + 1])?;
+    assert!(WorkspaceState::load(&path).is_err());
+    Ok(())
+}
+
+#[test]
+fn state_split_focus_resize_and_removal_are_transactional() -> anyhow::Result<()> {
+    let mut s = state();
+    s.split_pane(
+        WorkspaceId(1),
+        TabId(1),
+        PaneId(1),
+        Axis::Horizontal,
+        0.5,
+        (PaneId(2), SessionId(2), SessionDescriptor::default()),
+    )?;
+    assert_eq!(s.workspaces[0].tabs[0].focused, PaneId(2));
+    s.resize_split(WorkspaceId(1), TabId(1), &[], 0.25)?;
+    let before = s.clone();
+    assert!(
+        s.resize_split(WorkspaceId(1), TabId(1), &[false], 0.4)
+            .is_err()
+    );
+    assert!(s.focus_pane(WorkspaceId(1), TabId(1), PaneId(99)).is_err());
+    assert_eq!(s, before);
+    s.remove_pane(WorkspaceId(1), TabId(1), PaneId(2))?;
+    assert_eq!(s.workspaces[0].tabs[0].focused, PaneId(1));
+    assert_eq!(s.workspaces[0].tabs[0].layout, pane(1));
+    Ok(())
+}
+
+#[test]
+fn resizing_and_swapping_panes_preserve_sessions() -> anyhow::Result<()> {
+    let mut layout = pane(1);
+    layout.split(
+        PaneId(1),
+        Axis::Horizontal,
+        0.5,
+        PaneId(2),
+        SessionId(2),
+        SessionDescriptor::default(),
+    )?;
+    let before = layout.placements(100, 30, 1, 1)?;
+    layout.resize_pane(PaneId(1), 0.1)?;
+    let grown = layout.placements(100, 30, 1, 1)?;
+    assert!(grown[0].rect.columns > before[0].rect.columns);
+    layout.swap_panes(PaneId(1), PaneId(2))?;
+    let moved = layout.placements(100, 30, 1, 1)?;
+    assert_eq!((moved[0].pane, moved[0].session), (PaneId(2), SessionId(2)));
+    assert_eq!((moved[1].pane, moved[1].session), (PaneId(1), SessionId(1)));
+    let original = layout.clone();
+    assert!(layout.swap_panes(PaneId(1), PaneId(9)).is_err());
+    assert!(layout.resize_pane(PaneId(9), 0.1).is_err());
+    assert_eq!(layout, original);
+    Ok(())
+}
+
+#[test]
+fn directional_resize_uses_the_requested_edge() -> anyhow::Result<()> {
+    use mokkaterm_workspace::Direction;
+    let mut layout = pane(1);
+    layout.split(
+        PaneId(1),
+        Axis::Horizontal,
+        0.5,
+        PaneId(2),
+        SessionId(2),
+        SessionDescriptor::default(),
+    )?;
+    layout.split(
+        PaneId(2),
+        Axis::Vertical,
+        0.5,
+        PaneId(3),
+        SessionId(3),
+        SessionDescriptor::default(),
+    )?;
+    let original = layout.placements(100, 100, 1, 1)?;
+    assert!(!layout.resize_edge(PaneId(1), Direction::Left, true, 0.1)?);
+    assert!(layout.resize_edge(PaneId(3), Direction::Up, true, 0.1)?);
+    let grown = layout.placements(100, 100, 1, 1)?;
+    assert!(grown[2].rect.lines > original[2].rect.lines);
+    assert!(layout.resize_edge(PaneId(3), Direction::Up, false, 0.1)?);
+    assert_eq!(layout.placements(100, 100, 1, 1)?, original);
+    assert!(layout.resize_edge(PaneId(3), Direction::Left, true, 0.1)?);
+    let widened = layout.placements(100, 100, 1, 1)?;
+    assert!(widened[2].rect.columns > original[2].rect.columns);
+    assert!(
+        layout
+            .resize_edge(PaneId(3), Direction::Down, true, 0.1)
+            .is_ok_and(|v| !v)
+    );
+    assert!(
+        layout
+            .resize_edge(PaneId(9), Direction::Up, true, 0.1)
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn reorienting_panes_preserves_descriptors_and_rejects_invalid_targets() -> anyhow::Result<()> {
+    use mokkaterm_workspace::Direction;
+    let mut layout = Layout::Pane {
+        pane_id: PaneId(1),
+        session_id: SessionId(1),
+        session: SessionDescriptor {
+            profile: Some("work".into()),
+            ..Default::default()
+        },
+    };
+    layout.split(
+        PaneId(1),
+        Axis::Vertical,
+        0.5,
+        PaneId(2),
+        SessionId(2),
+        SessionDescriptor {
+            profile: Some("other".into()),
+            ..Default::default()
+        },
+    )?;
+    layout.place_pane_next_to(PaneId(2), PaneId(1), Direction::Left)?;
+    let placements = layout.placements(100, 80, 1, 1)?;
+    assert_eq!(
+        (placements[0].pane, placements[0].session),
+        (PaneId(2), SessionId(2))
+    );
+    assert_eq!(
+        (placements[1].pane, placements[1].session),
+        (PaneId(1), SessionId(1))
+    );
+    assert_eq!(placements[0].rect.y, placements[1].rect.y);
+    let serialized = toml::to_string(&layout)?;
+    assert!(serialized.contains("work"));
+    assert!(serialized.contains("other"));
+    let before = layout.clone();
+    assert!(
+        layout
+            .place_pane_next_to(PaneId(2), PaneId(99), Direction::Up)
+            .is_err()
+    );
+    assert!(
+        layout
+            .place_pane_next_to(PaneId(1), PaneId(1), Direction::Right)
+            .is_err()
+    );
+    assert_eq!(layout, before);
+    Ok(())
+}

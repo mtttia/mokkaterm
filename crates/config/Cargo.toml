@@ -1,0 +1,12 @@
+[package]
+name = "mokkaterm-config"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+dirs = "5"
+serde = { version = "1", features = ["derive"] }
+tempfile = "3"
+toml = "0.8"
