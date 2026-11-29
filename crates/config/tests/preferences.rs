@@ -67,8 +67,11 @@ fn named_profile_can_be_selected_and_invalid_reference_fails() -> anyhow::Result
 }
 
 #[test]
-fn system_theme_is_default_and_theme_choice_round_trips() -> anyhow::Result<()> {
-    assert_eq!(Preferences::default().appearance.theme, Theme::System);
+fn mokka_dark_theme_is_default_and_theme_choice_round_trips() -> anyhow::Result<()> {
+    let defaults = Preferences::default();
+    assert_eq!(defaults.appearance.theme, Theme::Dark);
+    assert_eq!(defaults.appearance.dark_palette, "mokka");
+    assert_eq!(defaults.appearance.light_palette, "latte");
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("config.toml");
     for theme in [Theme::Light, Theme::Dark, Theme::System] {

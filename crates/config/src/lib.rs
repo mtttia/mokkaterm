@@ -21,8 +21,8 @@ pub struct Preferences {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
-    #[default]
     System,
+    #[default]
     Dark,
     Light,
 }
@@ -65,9 +65,9 @@ impl Default for Preferences {
 impl Default for Appearance {
     fn default() -> Self {
         Self {
-            theme: Theme::System,
-            dark_palette: "midnight".into(),
-            light_palette: "cloud".into(),
+            theme: Theme::Dark,
+            dark_palette: "mokka".into(),
+            light_palette: "latte".into(),
             font_family: "auto".into(),
             font_size: 14.0,
             background_opacity: 0.92,
@@ -91,6 +91,7 @@ impl Preferences {
             bail!("font_family must not be empty");
         }
         if ![
+            "mokka",
             "midnight",
             "graphite",
             "deep-sea",
@@ -99,7 +100,7 @@ impl Preferences {
             "ghostty",
         ]
         .contains(&self.appearance.dark_palette.as_str())
-            || !["cloud", "paper", "mist", "sand", "frost"]
+            || !["latte", "cloud", "paper", "mist", "sand", "frost"]
                 .contains(&self.appearance.light_palette.as_str())
         {
             bail!("unknown terminal palette");
