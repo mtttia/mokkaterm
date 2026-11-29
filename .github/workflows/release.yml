@@ -18,7 +18,7 @@ concurrency:
 jobs:
   release:
     name: Build and release (macOS, Apple Silicon)
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,6 +43,8 @@ jobs:
         run: cargo test --workspace --locked
 
       - name: Build
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "13.0"
         run: cargo build --release --locked -p mokkaterm
 
       - name: Package
