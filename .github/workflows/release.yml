@@ -1,0 +1,80 @@
+name: Release
+
+# Every push to main builds the app and publishes a new pre-release.
+# The version is MAJOR.MINOR from crates/app/Cargo.toml plus a patch number
+# equal to the count of existing v<MAJOR>.<MINOR>.* tags (first release: 0.1.0).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and release (macOS, Apple Silicon)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Compute version
+        id: version
+        run: |
+          base="$(sed -n 's/^version = "\([0-9]*\.[0-9]*\)\.[0-9]*"$/\1/p' crates/app/Cargo.toml | head -n1)"
+          [ -n "$base" ] || { echo "cannot read version from crates/app/Cargo.toml" >&2; exit 1; }
+          patch="$(git tag -l "v${base}.*" | wc -l | tr -d ' ')"
+          version="${base}.${patch}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Releasing v$version"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test --workspace --locked
+
+      - name: Build
+        run: cargo build --release --locked -p mokkaterm
+
+      - name: Package
+        run: scripts/package-macos.sh "${{ steps.version.outputs.version }}"
+
+      - name: Release notes
+        run: |
+          cat > release-notes.md <<'NOTES'
+          **Pre-release** per macOS con Apple Silicon (M1 o successivi). L'app **non è firmata né notarizzata**.
+
+          ## Installazione
+          1. Scarica il `.dmg`, aprilo e trascina **MokkaTerm** in **Applicazioni**.
+          2. Al primo avvio macOS blocca l'app perché non è firmata. Sblocca la quarantena con:
+
+             ```bash
+             xattr -dr com.apple.quarantine /Applications/MokkaTerm.app
+             ```
+
+             In alternativa, apri **Impostazioni di Sistema → Privacy e sicurezza** e premi **Apri comunque** dopo il primo tentativo di apertura.
+
+          Il file `.sha256` contiene i checksum degli archivi.
+          NOTES
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          gh release create "v$version" \
+            --target "$GITHUB_SHA" \
+            --title "MokkaTerm $version" \
+            --generate-notes \
+            --notes-file release-notes.md \
+            --prerelease \
+            dist/*.dmg dist/*.zip dist/*.sha256

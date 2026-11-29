@@ -6,7 +6,7 @@
 
 MokkaTerm è un **emulatore di terminale desktop sperimentale**, scritto in Rust, con tab e pannelli multipli. Ogni pannello avvia una shell indipendente su uno pseudoterminale (PTY); la finestra disegna il contenuto interpretato dal motore di Alacritty.
 
-Il progetto è un prototipo in sviluppo per macOS, Linux e Windows (testato solamente su macOS). La chiusura dei gruppi di processi discendenti è incompleta. **Non usare questa versione per sessioni importanti.** La specifica e gli obiettivi del progetto sono in [docs/project.md](docs/project.md).
+Il progetto è un prototipo in sviluppo per macOS, Linux e Windows (testato solamente su macOS). Le versioni scaricabili sono **pre-release** per **macOS con Apple Silicon**: non sono firmate né notarizzate e la chiusura dei gruppi di processi discendenti è incompleta. La specifica e gli obiettivi del progetto sono in [docs/project.md](docs/project.md).
 
 ## Interfaccia
 
@@ -91,7 +91,23 @@ Le prossime funzionalità sono elencate nell'ordine previsto. Sono obiettivi di 
 
 ## Uso
 
-### Requisiti e avvio
+### Installazione (macOS, Apple Silicon)
+
+Le versioni precompilate sono nella pagina [Releases](https://github.com/mtttia/mokkaterm/releases): ogni push su `main` pubblica automaticamente una nuova pre-release (`v0.1.0`, `v0.1.1`, …). Servono macOS 13 o successivo e un Mac con Apple Silicon (M1 o successivi); i Mac Intel non sono supportati dalle release.
+
+1. Scarica il file `MokkaTerm-<versione>-macos-arm64.dmg` dall'ultima release, aprilo e trascina **MokkaTerm** nella cartella **Applicazioni**. In alternativa c'è lo `.zip` con la sola app.
+2. L'app non è firmata né notarizzata, quindi al primo avvio macOS la blocca. Rimuovi l'attributo di quarantena:
+
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/MokkaTerm.app
+   ```
+
+   oppure apri **Impostazioni di Sistema → Privacy e sicurezza** e premi **Apri comunque** dopo il primo tentativo di apertura.
+3. Facoltativo: verifica il download con `shasum -a 256 -c MokkaTerm-<versione>-macos-arm64.sha256` nella cartella dei file scaricati.
+
+La configurazione resta in `~/Library/Application Support/mokkaterm/config.toml`, come descritto più avanti. Il pacchetto si ricostruisce in locale, dopo `cargo build --release -p mokkaterm`, con `scripts/package-macos.sh <versione>`; il risultato è nella cartella `dist/`. La pipeline è in `.github/workflows/release.yml`: esegue i test, compila, impacchetta e pubblica la release; il numero di versione è `MAJOR.MINOR` di `crates/app/Cargo.toml` più un contatore incrementale.
+
+### Compilare dai sorgenti
 
 Servono una toolchain Rust con supporto all'**edizione 2024** e Cargo. Su macOS servono inoltre Xcode e i relativi strumenti a riga di comando; la configurazione GPUI usa shader compilati a runtime. Su Linux servono le dipendenze di sistema per i backend GPUI Wayland e X11. La compilazione iniziale scarica le dipendenze da crates.io.
 
@@ -220,6 +236,8 @@ Alla shell vengono impostate le variabili `TERM=xterm-256color`, `COLORTERM=true
 
 ```text
 MokkaTerm.figcraft          Design: GUI implementata, concept e archivio
+.github/workflows/          Pipeline di release (macOS, Apple Silicon)
+scripts/                    Script di packaging macOS (.app, .dmg, .zip)
 Cargo.toml                  Workspace Cargo
 crates/
   app/                      Finestra GPUI, rendering, input, tab e pannelli
