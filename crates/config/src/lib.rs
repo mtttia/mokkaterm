@@ -7,7 +7,21 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub mod shortcuts;
+
 pub const VERSION: u32 = 1;
+/// Built-in theme ids, selectable as `dark_palette` / `light_palette`.
+pub const DARK_THEMES: [&str; 7] = [
+    "mokka",
+    "midnight",
+    "graphite",
+    "deep-sea",
+    "aubergine",
+    "dusk",
+    "ghostty",
+];
+pub const LIGHT_THEMES: [&str; 6] = ["latte", "cloud", "paper", "mist", "sand", "frost"];
+const MAX_CUSTOM_THEMES: usize = 64;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Preferences {
@@ -17,6 +31,90 @@ pub struct Preferences {
     pub shell: Shell,
     pub default_profile: Option<String>,
     pub profiles: std::collections::BTreeMap<String, Shell>,
+    /// User themes, keyed by id (lowercase letters, digits and `-`).
+    pub themes: std::collections::BTreeMap<String, CustomTheme>,
+    /// Shortcut overrides: action id → chord such as `cmd+shift+t`.
+    pub shortcuts: std::collections::BTreeMap<String, String>,
+}
+/// Whether a custom theme belongs to the dark or the light family.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeVariant {
+    #[default]
+    Dark,
+    Light,
+}
+/// A user theme: every colour as `#rrggbb`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct CustomTheme {
+    pub name: String,
+    pub mode: ThemeVariant,
+    /// Terminal background.
+    pub background: String,
+    /// Terminal text.
+    pub foreground: String,
+    pub cursor: String,
+    /// Window background (settings and dialogs).
+    pub window: String,
+    /// Tab bar, status bar and cards.
+    pub bar: String,
+    /// Secondary text.
+    pub muted: String,
+    /// Selected items.
+    pub selected: String,
+    /// Primary colour.
+    pub accent: String,
+    pub border: String,
+}
+impl CustomTheme {
+    pub fn colors(&self) -> [&str; 9] {
+        [
+            &self.background,
+            &self.foreground,
+            &self.cursor,
+            &self.window,
+            &self.bar,
+            &self.muted,
+            &self.selected,
+            &self.accent,
+            &self.border,
+        ]
+    }
+    fn validate(&self, id: &str) -> Result<()> {
+        if self.name.trim().is_empty() || self.name.chars().count() > 40 {
+            bail!("theme {id}: name must be 1 to 40 characters");
+        }
+        for color in self.colors() {
+            if parse_hex_color(color).is_none() {
+                bail!("theme {id}: invalid colour {color:?}, expected #rrggbb");
+            }
+        }
+        Ok(())
+    }
+}
+/// Parse `#rrggbb` into `0xrrggbb`.
+pub fn parse_hex_color(input: &str) -> Option<u32> {
+    let hex = input.strip_prefix('#')?;
+    (hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+        .then(|| u32::from_str_radix(hex, 16).ok())
+        .flatten()
+}
+pub fn format_hex_color(value: u32) -> String {
+    format!("#{:06x}", value & 0xffffff)
+}
+/// Turn a theme name into a configuration id, `None` when nothing usable is left.
+pub fn theme_id(name: &str) -> Option<String> {
+    let mut id = String::new();
+    for c in name.trim().chars() {
+        if c.is_ascii_alphanumeric() {
+            id.push(c.to_ascii_lowercase());
+        } else if !id.ends_with('-') && !id.is_empty() {
+            id.push('-');
+        }
+    }
+    let id = id.trim_end_matches('-').to_owned();
+    (!id.is_empty() && id.len() <= 40).then_some(id)
 }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
@@ -59,6 +157,8 @@ impl Default for Preferences {
             shell: Shell::default(),
             default_profile: None,
             profiles: Default::default(),
+            themes: Default::default(),
+            shortcuts: Default::default(),
         }
     }
 }
@@ -90,21 +190,8 @@ impl Preferences {
         if self.appearance.font_family.trim().is_empty() {
             bail!("font_family must not be empty");
         }
-        if ![
-            "mokka",
-            "midnight",
-            "graphite",
-            "deep-sea",
-            "aubergine",
-            "dusk",
-            "ghostty",
-        ]
-        .contains(&self.appearance.dark_palette.as_str())
-            || !["latte", "cloud", "paper", "mist", "sand", "frost"]
-                .contains(&self.appearance.light_palette.as_str())
-        {
-            bail!("unknown terminal palette");
-        }
+        self.validate_themes()?;
+        self.validate_shortcuts()?;
         if !self.appearance.font_size.is_finite()
             || !(8.0..=36.0).contains(&self.appearance.font_size)
         {
@@ -131,6 +218,62 @@ impl Preferences {
             && !self.profiles.contains_key(name)
         {
             bail!("default profile {name} does not exist");
+        }
+        Ok(())
+    }
+    fn validate_themes(&self) -> Result<()> {
+        if self.themes.len() > MAX_CUSTOM_THEMES {
+            bail!("too many custom themes (maximum {MAX_CUSTOM_THEMES})");
+        }
+        for (id, theme) in &self.themes {
+            let valid_id = !id.is_empty()
+                && id.len() <= 40
+                && id
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+            if !valid_id {
+                bail!("invalid theme id {id:?}: use lowercase letters, digits and '-'");
+            }
+            if DARK_THEMES.contains(&id.as_str()) || LIGHT_THEMES.contains(&id.as_str()) {
+                bail!("theme id {id:?} is a built-in theme");
+            }
+            theme.validate(id)?;
+        }
+        let dark = &self.appearance.dark_palette;
+        let light = &self.appearance.light_palette;
+        let dark_ok = DARK_THEMES.contains(&dark.as_str())
+            || self
+                .themes
+                .get(dark)
+                .is_some_and(|t| t.mode == ThemeVariant::Dark);
+        let light_ok = LIGHT_THEMES.contains(&light.as_str())
+            || self
+                .themes
+                .get(light)
+                .is_some_and(|t| t.mode == ThemeVariant::Light);
+        if !dark_ok || !light_ok {
+            bail!("unknown terminal theme");
+        }
+        Ok(())
+    }
+    fn validate_shortcuts(&self) -> Result<()> {
+        let mut chords = Vec::new();
+        for (id, text) in &self.shortcuts {
+            if shortcuts::action(id).is_none() {
+                bail!("unknown shortcut action {id:?}");
+            }
+            let chord = shortcuts::Chord::parse(text)
+                .with_context(|| format!("invalid shortcut for {id}"))?;
+            if !chord.is_valid_binding() {
+                bail!("shortcut for {id} needs a Command, Control or Alt modifier");
+            }
+            chords.push((id, chord));
+        }
+        let mac = cfg!(target_os = "macos");
+        for (id, chord) in chords {
+            if let Some(other) = shortcuts::conflict(&self.shortcuts, mac, id, &chord) {
+                bail!("shortcut for {id} is already used by {}", other.id);
+            }
         }
         Ok(())
     }

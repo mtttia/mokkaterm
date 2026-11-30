@@ -125,3 +125,117 @@ fn background_opacity_defaults_validates_and_round_trips() -> anyhow::Result<()>
     }
     Ok(())
 }
+
+#[test]
+fn custom_themes_round_trip_and_are_selectable() -> anyhow::Result<()> {
+    use mokkaterm_config::{CustomTheme, ThemeVariant};
+    let mut prefs = Preferences::default();
+    prefs.themes.insert(
+        "my-theme".into(),
+        CustomTheme {
+            name: "My theme".into(),
+            mode: ThemeVariant::Dark,
+            background: "#101010".into(),
+            foreground: "#eeeeee".into(),
+            cursor: "#ff8800".into(),
+            window: "#141414".into(),
+            bar: "#1c1c1c".into(),
+            muted: "#888888".into(),
+            selected: "#332211".into(),
+            accent: "#ff8800".into(),
+            border: "#2a2a2a".into(),
+        },
+    );
+    prefs.appearance.dark_palette = "my-theme".into();
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("config.toml");
+    prefs.save(&path)?;
+    assert_eq!(Preferences::load(&path)?, prefs);
+    // A dark theme cannot be used as the preferred light theme.
+    prefs.appearance.light_palette = "my-theme".into();
+    assert!(prefs.validate().is_err());
+    Ok(())
+}
+
+#[test]
+fn custom_theme_validation_rejects_bad_data() {
+    let theme = |extra: &str| {
+        format!(
+            "[themes.mine]\nname = 'Mine'\nmode = 'dark'\nbackground = '#000000'\nforeground = '#ffffff'\n\
+             cursor = '#ffffff'\nwindow = '#000000'\nbar = '#111111'\nmuted = '#888888'\n\
+             selected = '#222222'\naccent = '#ff0000'\nborder = '#333333'\n{extra}"
+        )
+    };
+    assert!(Preferences::parse(&theme("")).is_ok());
+    assert!(Preferences::parse(&theme("").replace("#ff0000", "red")).is_err());
+    assert!(Preferences::parse(&theme("").replace("name = 'Mine'", "name = ''")).is_err());
+    assert!(Preferences::parse(&theme("").replace("themes.mine", "themes.mokka")).is_err());
+    assert!(Preferences::parse(&theme("").replace("themes.mine", "themes.Bad_Id")).is_err());
+    assert!(Preferences::parse(&format!("{}\n[appearance]\ndark_palette = 'mine'", "")).is_err());
+}
+
+#[test]
+fn theme_ids_are_derived_from_names() {
+    use mokkaterm_config::theme_id;
+    assert_eq!(
+        theme_id("My  Cool Theme!").as_deref(),
+        Some("my-cool-theme")
+    );
+    assert_eq!(theme_id("  ").as_deref(), None);
+    assert_eq!(theme_id("Caffè").as_deref(), Some("caff"));
+}
+
+#[test]
+fn shortcut_chords_parse_format_and_validate() -> anyhow::Result<()> {
+    use mokkaterm_config::shortcuts::{ACTIONS, Chord};
+    for spec in ACTIONS {
+        for mac in [true, false] {
+            let defaults = spec.defaults(mac);
+            assert!(!defaults.is_empty(), "{} has no default", spec.id);
+            for chord in defaults {
+                assert!(chord.is_valid_binding(), "{}", spec.id);
+                assert_eq!(Chord::parse(&chord.to_config())?, chord);
+            }
+        }
+    }
+    let chord = Chord::parse("Cmd + Shift + ]")?;
+    assert!(chord.platform && chord.shift && chord.key == "]");
+    assert!(chord.matches(true, false, false, true, "}"));
+    // Shifted symbols are stored as their base key: `+` is `=` with Shift.
+    assert_eq!(Chord::parse("ctrl+plus")?.to_config(), "ctrl+=");
+    assert_eq!(chord.display(true), "⇧ ⌘ ]");
+    assert!(Chord::parse("cmd+").is_err());
+    assert!(Chord::parse("hyper+t").is_err());
+    assert!(!Chord::parse("shift+t")?.is_valid_binding());
+    Ok(())
+}
+
+#[test]
+fn shortcut_overrides_are_validated() {
+    assert!(Preferences::parse("[shortcuts]\n'tab.new' = 'cmd+shift+n'\n").is_ok());
+    assert!(Preferences::parse("[shortcuts]\n'unknown.action' = 'cmd+n'\n").is_err());
+    assert!(Preferences::parse("[shortcuts]\n'tab.new' = 'n'\n").is_err());
+    assert!(Preferences::parse("[shortcuts]\n'tab.new' = 'cmd+bogus+n'\n").is_err());
+    // Two actions on the same chord.
+    assert!(
+        Preferences::parse("[shortcuts]\n'tab.new' = 'cmd+j'\n'tab.close' = 'cmd+j'\n").is_err()
+    );
+}
+
+#[test]
+fn shortcut_overrides_round_trip_through_the_file() -> anyhow::Result<()> {
+    let mut prefs = Preferences::default();
+    prefs
+        .shortcuts
+        .insert("tab.new".into(), "cmd+shift+n".into());
+    prefs
+        .shortcuts
+        .insert("font.increase".into(), "ctrl+alt+=".into());
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("config.toml");
+    prefs.save(&path)?;
+    let text = std::fs::read_to_string(&path)?;
+    assert!(text.contains("[shortcuts]"), "{text}");
+    assert_eq!(Preferences::load(&path)?, prefs);
+    Ok(())
+}

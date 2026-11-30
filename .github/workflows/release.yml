@@ -60,7 +60,7 @@ jobs:
           2. Al primo avvio macOS blocca l'app perché non è firmata. Sblocca la quarantena con:
 
              ```bash
-             xattr -dr com.apple.quarantine /Applications/MokkaTerm.app
+             xattr -d com.apple.quarantine /Applications/MokkaTerm.app
              ```
 
              In alternativa, apri **Impostazioni di Sistema → Privacy e sicurezza** e premi **Apri comunque** dopo il primo tentativo di apertura.

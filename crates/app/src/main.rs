@@ -9,11 +9,17 @@ use gpui::{
     KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollDelta,
     ScrollWheelEvent, Window, WindowBounds, WindowOptions, div, prelude::*, px, rgb, size,
 };
-use mokkaterm_config::{Preferences, Theme};
+use mokkaterm_config::{Preferences, Theme, ThemeVariant};
 use mokkaterm_pty::threaded::{Output, Session};
 use mokkaterm_terminal::{Size, Terminal};
 use mokkaterm_workspace::{Axis, Direction, Layout, PaneId, SessionDescriptor, SessionId};
 use portable_pty::{CommandBuilder, PtySize};
+
+mod bindings;
+mod settings;
+
+use bindings::{Bindings, GlobalShortcut};
+use settings::{SettingsPage, SettingsState};
 
 gpui::actions!(paste_dialog, [Confirm]);
 gpui::actions!(mokkaterm, [Quit]);
@@ -33,6 +39,26 @@ fn tab_bar_height(tab_count: usize, fullscreen: bool) -> f32 {
     }
 }
 const STATUS_BAR_HEIGHT: f32 = 30.;
+const MIN_FONT_SIZE: f32 = 8.;
+const MAX_FONT_SIZE: f32 = 36.;
+const FONT_STEP: f32 = 1.;
+
+/// Next font size after a zoom step, kept inside the range accepted by the configuration.
+fn stepped_font_size(current: f32, delta: f32) -> f32 {
+    (current + delta).clamp(MIN_FONT_SIZE, MAX_FONT_SIZE)
+}
+
+/// Terminal cell size in pixels for a font and size.
+fn cell_metrics(cx: &App, font: &gpui::Font, size: f32) -> (f32, f32) {
+    let font_id = cx.text_system().resolve_font(font);
+    let cell_w = cx
+        .text_system()
+        .advance(font_id, px(size), 'M')
+        .map(|advance| f32::from(advance.width))
+        .unwrap_or(size * 0.6)
+        .max(1.0);
+    (cell_w, (size * 1.36).ceil())
+}
 const PANE_TITLE_HEIGHT: f32 = 24.;
 
 fn resolved_theme(theme: Theme, appearance: gpui::WindowAppearance) -> Theme {
@@ -45,13 +71,94 @@ fn resolved_theme(theme: Theme, appearance: gpui::WindowAppearance) -> Theme {
     }
 }
 
-#[derive(Clone, Copy)]
+/// Every colour of a theme: terminal (`background`, `foreground`, `cursor`) and
+/// application chrome (the rest).
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Palette {
+    background: u32,
+    foreground: u32,
+    cursor: u32,
+    window: u32,
+    bar: u32,
+    muted: u32,
+    selected: u32,
+    accent: u32,
+    border: u32,
+    /// Uses Ghostty's ANSI colours.
+    ghostty: bool,
+}
+/// A built-in theme: three base colours, the chrome is derived from them.
+#[derive(Clone, Copy)]
+struct BuiltinTheme {
     id: &'static str,
     name: &'static str,
     background: u32,
     foreground: u32,
     cursor: u32,
+}
+impl BuiltinTheme {
+    fn palette(&self) -> Palette {
+        Palette {
+            background: self.background,
+            foreground: self.foreground,
+            cursor: self.cursor,
+            window: mix(self.background, self.foreground, 0.03),
+            bar: mix(self.background, self.foreground, 0.08),
+            muted: mix(self.foreground, self.background, 0.42),
+            selected: mix(self.background, self.cursor, 0.24),
+            accent: self.cursor,
+            border: mix(self.background, self.foreground, 0.16),
+            ghostty: self.id == "ghostty",
+        }
+    }
+}
+/// The colours of a theme in editing order, with their labels.
+const THEME_FIELDS: [(&str, &str); 9] = [
+    ("Sfondo terminale", "Sfondo del terminale"),
+    ("Testo terminale", "Testo predefinito del terminale"),
+    ("Cursore", "Cursore del terminale"),
+    ("Sfondo finestra", "Sfondo di impostazioni e finestre"),
+    ("Barre", "Barra delle tab, barra di stato e schede"),
+    ("Testo secondario", "Testo attenuato e icone"),
+    ("Selezione", "Elemento selezionato"),
+    ("Colore primario", "Accenti, indicatori e pulsanti"),
+    ("Bordi", "Bordi e separatori"),
+];
+impl Palette {
+    fn fields(&self) -> [u32; 9] {
+        [
+            self.background,
+            self.foreground,
+            self.cursor,
+            self.window,
+            self.bar,
+            self.muted,
+            self.selected,
+            self.accent,
+            self.border,
+        ]
+    }
+    fn from_fields(f: [u32; 9]) -> Self {
+        Self {
+            background: f[0],
+            foreground: f[1],
+            cursor: f[2],
+            window: f[3],
+            bar: f[4],
+            muted: f[5],
+            selected: f[6],
+            accent: f[7],
+            border: f[8],
+            ghostty: false,
+        }
+    }
+    fn custom(theme: &mokkaterm_config::CustomTheme) -> Self {
+        let mut fields = [0u32; 9];
+        for (slot, text) in fields.iter_mut().zip(theme.colors()) {
+            *slot = mokkaterm_config::parse_hex_color(text).unwrap_or(0);
+        }
+        Self::from_fields(fields)
+    }
 }
 /// Colours of the application chrome (tab bar, status bar, settings, dialogs),
 /// derived from the selected theme so the whole window follows it.
@@ -76,60 +183,60 @@ fn mix(from: u32, to: u32, amount: f32) -> u32 {
 impl Palette {
     fn chrome(&self) -> Chrome {
         Chrome {
-            bg: mix(self.background, self.foreground, 0.03),
-            bar: mix(self.background, self.foreground, 0.08),
+            bg: self.window,
+            bar: self.bar,
             text: self.foreground,
-            muted: mix(self.foreground, self.background, 0.42),
-            selected: mix(self.background, self.cursor, 0.24),
-            accent: self.cursor,
-            border: mix(self.background, self.foreground, 0.16),
+            muted: self.muted,
+            selected: self.selected,
+            accent: self.accent,
+            border: self.border,
         }
     }
 }
-const DARK_PALETTES: [Palette; 7] = [
-    Palette {
+const DARK_PALETTES: [BuiltinTheme; 7] = [
+    BuiltinTheme {
         id: "mokka",
         name: "Mokka",
         background: 0x1f130d,
         foreground: 0xf0e2cf,
         cursor: 0xe39b45,
     },
-    Palette {
+    BuiltinTheme {
         id: "midnight",
         name: "Midnight",
         background: 0x111722,
         foreground: 0xd6e1ee,
         cursor: 0x71d7ce,
     },
-    Palette {
+    BuiltinTheme {
         id: "graphite",
         name: "Graphite",
         background: 0x24262c,
         foreground: 0xe8e8e8,
         cursor: 0x7fc4bb,
     },
-    Palette {
+    BuiltinTheme {
         id: "deep-sea",
         name: "Deep sea",
         background: 0x12252c,
         foreground: 0xcce9e8,
         cursor: 0x78d4d0,
     },
-    Palette {
+    BuiltinTheme {
         id: "aubergine",
         name: "Aubergine",
         background: 0x241c2a,
         foreground: 0xeadff0,
         cursor: 0xd4a6df,
     },
-    Palette {
+    BuiltinTheme {
         id: "dusk",
         name: "Dusk",
         background: 0x252321,
         foreground: 0xece4d7,
         cursor: 0xa8c6a0,
     },
-    Palette {
+    BuiltinTheme {
         id: "ghostty",
         name: "Ghostty",
         background: 0x282c34,
@@ -137,43 +244,43 @@ const DARK_PALETTES: [Palette; 7] = [
         cursor: 0xffffff,
     },
 ];
-const LIGHT_PALETTES: [Palette; 6] = [
-    Palette {
+const LIGHT_PALETTES: [BuiltinTheme; 6] = [
+    BuiltinTheme {
         id: "latte",
         name: "Latte",
         background: 0xf6ede1,
         foreground: 0x2b1a12,
         cursor: 0xb8691d,
     },
-    Palette {
+    BuiltinTheme {
         id: "cloud",
         name: "Cloud",
         background: 0xf3f7f7,
         foreground: 0x26383e,
         cursor: 0x368e84,
     },
-    Palette {
+    BuiltinTheme {
         id: "paper",
         name: "Paper",
         background: 0xfaf6ef,
         foreground: 0x3e3936,
         cursor: 0x518780,
     },
-    Palette {
+    BuiltinTheme {
         id: "mist",
         name: "Mist",
         background: 0xedf3f8,
         foreground: 0x2c3c4b,
         cursor: 0x458c92,
     },
-    Palette {
+    BuiltinTheme {
         id: "sand",
         name: "Sand",
         background: 0xf5f0e5,
         foreground: 0x433d35,
         cursor: 0x728e6e,
     },
-    Palette {
+    BuiltinTheme {
         id: "frost",
         name: "Frost",
         background: 0xf7f8fa,
@@ -181,16 +288,68 @@ const LIGHT_PALETTES: [Palette; 6] = [
         cursor: 0x51999c,
     },
 ];
-fn terminal_palette(theme: Theme, prefs: &Preferences) -> Palette {
-    let (palettes, id) = match theme {
-        Theme::Light => (&LIGHT_PALETTES[..], &prefs.appearance.light_palette),
-        _ => (&DARK_PALETTES[..], &prefs.appearance.dark_palette),
+fn variant_of(theme: Theme) -> ThemeVariant {
+    if theme == Theme::Light {
+        ThemeVariant::Light
+    } else {
+        ThemeVariant::Dark
+    }
+}
+fn selected_theme_id(prefs: &Preferences, variant: ThemeVariant) -> &str {
+    match variant {
+        ThemeVariant::Light => &prefs.appearance.light_palette,
+        ThemeVariant::Dark => &prefs.appearance.dark_palette,
+    }
+}
+/// A theme available for selection: built-in or defined by the user.
+struct ThemeEntry {
+    id: String,
+    name: String,
+    palette: Palette,
+    builtin: bool,
+}
+fn theme_entries(prefs: &Preferences, variant: ThemeVariant) -> Vec<ThemeEntry> {
+    let builtins = match variant {
+        ThemeVariant::Light => &LIGHT_PALETTES[..],
+        ThemeVariant::Dark => &DARK_PALETTES[..],
     };
-    palettes
+    let mut entries: Vec<ThemeEntry> = builtins
         .iter()
-        .copied()
-        .find(|p| p.id == id)
-        .unwrap_or(palettes[0])
+        .map(|b| ThemeEntry {
+            id: b.id.into(),
+            name: b.name.into(),
+            palette: b.palette(),
+            builtin: true,
+        })
+        .collect();
+    entries.extend(
+        prefs
+            .themes
+            .iter()
+            .filter(|(_, t)| t.mode == variant)
+            .map(|(id, t)| ThemeEntry {
+                id: id.clone(),
+                name: t.name.clone(),
+                palette: Palette::custom(t),
+                builtin: false,
+            }),
+    );
+    entries
+}
+fn terminal_palette(theme: Theme, prefs: &Preferences) -> Palette {
+    let variant = variant_of(theme);
+    let id = selected_theme_id(prefs, variant);
+    theme_entries(prefs, variant)
+        .into_iter()
+        .find(|entry| entry.id == id)
+        .map(|entry| entry.palette)
+        .unwrap_or_else(|| {
+            let fallback = match variant {
+                ThemeVariant::Light => &LIGHT_PALETTES[0],
+                ThemeVariant::Dark => &DARK_PALETTES[0],
+            };
+            fallback.palette()
+        })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -218,6 +377,7 @@ struct View {
     auto_scroll_running: bool,
     wheel: WheelAccumulator,
     system_theme: Theme,
+    bindings: std::rc::Rc<Bindings>,
     view_active: bool,
     pane_bounds: PaneBounds,
 }
@@ -261,7 +421,7 @@ impl View {
     }
     fn on_key(&mut self, ev: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let k = &ev.keystroke;
-        if global_shortcut(k).is_some() {
+        if self.bindings.lookup(k).is_some() {
             return;
         }
         if k.modifiers.shift && !k.modifiers.control && !k.modifiers.platform {
@@ -523,11 +683,7 @@ impl View {
         let palette = terminal_palette(self.system_theme, &self.preferences);
         let (foreground, background) = (palette.foreground, palette.background);
         let value = match index {
-            0..=255 => palette_color(
-                Color::Indexed(index as u8),
-                foreground,
-                palette.id == "ghostty",
-            ),
+            0..=255 => palette_color(Color::Indexed(index as u8), foreground, palette.ghostty),
             i if i == NamedColor::Foreground as usize => foreground,
             i if i == NamedColor::Background as usize => background,
             i if i == NamedColor::Cursor as usize => palette.cursor,
@@ -538,6 +694,13 @@ impl View {
             g: (value >> 8) as u8,
             b: value as u8,
         })
+    }
+    fn set_font_size(&mut self, size: f32, cx: &mut Context<Self>) {
+        self.preferences.appearance.font_size = size;
+        (self.cell_w, self.cell_h) = cell_metrics(cx, &self.font, size);
+        // More or fewer cells now fit in the pane: update the PTY and the grid.
+        self.resize(self.pane_bounds, cx);
+        cx.notify();
     }
     fn resize(&mut self, bounds: PaneBounds, cx: &mut Context<Self>) {
         self.pane_bounds = bounds;
@@ -1015,7 +1178,7 @@ impl Render for View {
                 background,
                 foreground,
                 cursor_color,
-                palette.id == "ghostty",
+                palette.ghostty,
             ) {
                 row = row.child(
                     div()
@@ -1161,14 +1324,7 @@ fn create_view(
         if !fallback.is_empty() {
             font.fallbacks = Some(gpui::FontFallbacks::from_fonts(fallback));
         }
-        let font_id = cx.text_system().resolve_font(&font);
-        let cell_w = cx
-            .text_system()
-            .advance(font_id, px(preferences.appearance.font_size), 'M')
-            .map(|advance| f32::from(advance.width))
-            .unwrap_or(preferences.appearance.font_size * 0.6)
-            .max(1.0);
-        let cell_h = (preferences.appearance.font_size * 1.36).ceil();
+        let (cell_w, cell_h) = cell_metrics(cx, &font, preferences.appearance.font_size);
         let mut v = View {
             terminal,
             session: prepared.session,
@@ -1177,6 +1333,7 @@ fn create_view(
             cols: 80,
             rows: 24,
             system_theme: resolved_theme(preferences.appearance.theme, window.appearance()),
+            bindings: std::rc::Rc::new(Bindings::new(&preferences)),
             preferences,
             font,
             cell_w,
@@ -1251,6 +1408,8 @@ enum ModeAction {
     ClosePane,
     RenamePane,
     Resize(Direction, bool),
+    FontIncrease,
+    FontDecrease,
 }
 fn mode_action(mode: CommandMode, key: &gpui::Keystroke) -> Option<ModeAction> {
     if key.modifiers.control || key.modifiers.alt || key.modifiers.platform {
@@ -1284,6 +1443,8 @@ fn mode_action(mode: CommandMode, key: &gpui::Keystroke) -> Option<ModeAction> {
         (CommandMode::Resize, "l") => Some(ModeAction::Resize(Direction::Right, false)),
         (CommandMode::Resize, "k") => Some(ModeAction::Resize(Direction::Up, false)),
         (CommandMode::Resize, "j") => Some(ModeAction::Resize(Direction::Down, false)),
+        (CommandMode::Resize, "+" | "=" | "plus") => Some(ModeAction::FontIncrease),
+        (CommandMode::Resize, "-" | "_" | "minus") => Some(ModeAction::FontDecrease),
         _ => None,
     }
 }
@@ -1298,6 +1459,8 @@ fn take_mode_action(mode: &mut CommandMode, key: &gpui::Keystroke) -> Option<Mod
             | ModeAction::Move(_)
             | ModeAction::Focus(_)
             | ModeAction::Resize(_, _)
+            | ModeAction::FontIncrease
+            | ModeAction::FontDecrease
     ) {
         *mode = CommandMode::Normal;
     }
@@ -1308,121 +1471,6 @@ fn take_mode_action(mode: &mut CommandMode, key: &gpui::Keystroke) -> Option<Mod
 enum StatusAction {
     Mode(CommandMode),
     Key(&'static str),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum GlobalShortcut {
-    NewTab,
-    CloseTab,
-    NextTab,
-    PreviousTab,
-    Settings,
-    SplitHorizontal,
-    SplitVertical,
-    ClosePane,
-    NextPane,
-    PreviousPane,
-    MovePaneNext,
-    MovePanePrevious,
-    GrowPane,
-    ShrinkPane,
-    RenameTab,
-    MoveTabLeft,
-    MoveTabRight,
-    TogglePaneMaximize,
-    PaneToNewTab,
-    ModeTab,
-    ModePane,
-    ModeResize,
-}
-fn global_shortcut(k: &gpui::Keystroke) -> Option<GlobalShortcut> {
-    let m = k.modifiers;
-    if m.alt && !m.platform && !m.control && !m.shift {
-        match k.key.as_str() {
-            "t" => return Some(GlobalShortcut::ModeTab),
-            "p" => return Some(GlobalShortcut::ModePane),
-            "n" => return Some(GlobalShortcut::ModeResize),
-            _ => {}
-        }
-    }
-    let mac = cfg!(target_os = "macos");
-    let pane_primary = if mac {
-        m.platform && !m.control
-    } else {
-        m.control && !m.platform
-    };
-    if pane_primary {
-        if k.key == "enter" && m.shift && !m.alt {
-            return Some(GlobalShortcut::TogglePaneMaximize);
-        }
-        if k.key == "e" && m.shift && !m.alt {
-            return Some(GlobalShortcut::PaneToNewTab);
-        }
-        if k.key == "r" && m.shift && !m.alt {
-            return Some(GlobalShortcut::RenameTab);
-        }
-        if m.alt && m.shift && matches!(k.key.as_str(), "pageup" | "pagedown") {
-            return Some(if k.key == "pageup" {
-                GlobalShortcut::MoveTabLeft
-            } else {
-                GlobalShortcut::MoveTabRight
-            });
-        }
-        if k.key == "d" && !m.alt && (mac || m.shift) {
-            return Some(if mac && m.shift {
-                GlobalShortcut::SplitVertical
-            } else {
-                GlobalShortcut::SplitHorizontal
-            });
-        }
-        if !mac && k.key == "d" && m.shift && m.alt {
-            return Some(GlobalShortcut::SplitVertical);
-        }
-        if k.key == "w" && m.shift && (mac && !m.alt || !mac && m.alt) {
-            return Some(GlobalShortcut::ClosePane);
-        }
-        if m.alt && matches!(k.key.as_str(), "left" | "right") {
-            return Some(match (k.key.as_str(), m.shift) {
-                ("left", false) => GlobalShortcut::PreviousPane,
-                ("right", false) => GlobalShortcut::NextPane,
-                ("left", true) => GlobalShortcut::MovePanePrevious,
-                _ => GlobalShortcut::MovePaneNext,
-            });
-        }
-        if m.alt && !m.shift && matches!(k.key.as_str(), "up" | "down") {
-            return Some(if k.key == "up" {
-                GlobalShortcut::GrowPane
-            } else {
-                GlobalShortcut::ShrinkPane
-            });
-        }
-    }
-    let primary = if cfg!(target_os = "macos") {
-        m.platform && !m.control
-    } else {
-        m.control && m.shift && !m.platform
-    };
-    if primary {
-        let action = match k.key.as_str() {
-            "t" => Some(GlobalShortcut::NewTab),
-            "w" => Some(GlobalShortcut::CloseTab),
-            "," => Some(GlobalShortcut::Settings),
-            "]" | "}" if m.shift && cfg!(target_os = "macos") => Some(GlobalShortcut::NextTab),
-            "[" | "{" if m.shift && cfg!(target_os = "macos") => Some(GlobalShortcut::PreviousTab),
-            _ => None,
-        };
-        if action.is_some() {
-            return action;
-        }
-    }
-    if m.control && !m.platform && k.key == "tab" {
-        return Some(if m.shift {
-            GlobalShortcut::PreviousTab
-        } else {
-            GlobalShortcut::NextTab
-        });
-    }
-    None
 }
 
 struct Tab {
@@ -1622,7 +1670,9 @@ struct Root {
     /// Global tab counter used for default tab names.
     next_tab_number: u64,
     settings: bool,
-    shortcuts_page: bool,
+    settings_page: SettingsPage,
+    ui: SettingsState,
+    bindings: std::rc::Rc<Bindings>,
     paste_dialog: Option<PasteDialog>,
     opacity_drag: Option<gpui::Bounds<gpui::Pixels>>,
     opacity_focused: bool,
@@ -1668,14 +1718,7 @@ impl Root {
                         .chars()
                         .filter(|c| !c.is_control() || matches!(*c, '\t' | '\n'))
                         .collect();
-                    let theme = if source.read(cx).system_theme == Theme::Light {
-                        gpui_component::ThemeMode::Light
-                    } else {
-                        gpui_component::ThemeMode::Dark
-                    };
-                    gpui_component::Theme::change(theme, Some(window), cx);
-                    gpui_component::Theme::global_mut(cx).colors.background =
-                        gpui::transparent_black();
+                    root.sync_component_theme(window, cx);
                     let editor = cx.new(|cx| {
                         gpui_component::input::InputState::new(window, cx)
                             .multi_line(true)
@@ -1889,6 +1932,8 @@ impl Root {
                     cx.notify();
                 }
             }
+            ModeAction::FontIncrease => self.change_font_size(FONT_STEP, window, cx),
+            ModeAction::FontDecrease => self.change_font_size(-FONT_STEP, window, cx),
             ModeAction::Resize(direction, grow) => {
                 if let Some(tab) = self.tabs.get_mut(self.active)
                     && !tab.maximized
@@ -2256,44 +2301,23 @@ impl Root {
         self.settings = !self.settings;
         self.opacity_drag = None;
         self.opacity_focused = false;
+        self.reset_settings_ui();
+        if self.settings {
+            self.sync_component_theme(window, cx);
+        }
         self.mode = CommandMode::Normal;
         self.focus_active(window, cx);
         cx.notify();
     }
-    fn set_theme(&mut self, theme: Theme, window: &mut Window, cx: &mut Context<Self>) {
-        self.preferences.appearance.theme = theme;
+    fn change_font_size(&mut self, delta: f32, window: &mut Window, cx: &mut Context<Self>) {
+        let size = stepped_font_size(self.preferences.appearance.font_size, delta);
+        if (size - self.preferences.appearance.font_size).abs() < f32::EPSILON {
+            return;
+        }
+        self.preferences.appearance.font_size = size;
         for tab in &self.tabs {
             for view in tab.panes.values() {
-                view.update(cx, |view, cx| {
-                    view.preferences.appearance.theme = theme;
-                    view.system_theme = resolved_theme(theme, window.appearance());
-                    cx.notify();
-                });
-            }
-        }
-        self.save_preferences(window, cx);
-    }
-    fn set_palette(
-        &mut self,
-        mode: Theme,
-        id: &'static str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        match mode {
-            Theme::Light => self.preferences.appearance.light_palette = id.into(),
-            _ => self.preferences.appearance.dark_palette = id.into(),
-        }
-        // Picking a theme applies it to the whole window right away.
-        self.preferences.appearance.theme = mode;
-        let resolved = resolved_theme(mode, window.appearance());
-        for tab in &self.tabs {
-            for view in tab.panes.values() {
-                view.update(cx, |view, cx| {
-                    view.preferences.appearance = self.preferences.appearance.clone();
-                    view.system_theme = resolved;
-                    cx.notify();
-                });
+                view.update(cx, |view, cx| view.set_font_size(size, cx));
             }
         }
         self.save_preferences(window, cx);
@@ -2422,6 +2446,10 @@ impl Root {
         if self.paste_dialog.is_some() {
             return;
         }
+        if self.settings && self.capture_shortcut(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         if let Some((pane, name)) = &mut self.rename_pane {
             match event.keystroke.key.as_str() {
                 "escape" => {
@@ -2506,7 +2534,7 @@ impl Root {
             return;
         }
         if !self.settings {
-            let selected_mode = match global_shortcut(&event.keystroke) {
+            let selected_mode = match self.bindings.lookup(&event.keystroke) {
                 Some(GlobalShortcut::ModeTab) => Some(CommandMode::Tab),
                 Some(GlobalShortcut::ModePane) => Some(CommandMode::Pane),
                 Some(GlobalShortcut::ModeResize) => Some(CommandMode::Resize),
@@ -2527,13 +2555,19 @@ impl Root {
             }
         }
         if self.settings && event.keystroke.key == "escape" {
-            self.toggle_settings(window, cx);
+            if self.ui.theme_editor.is_some() {
+                self.close_theme_editor(window, cx);
+            } else {
+                self.toggle_settings(window, cx);
+            }
             cx.stop_propagation();
             return;
         }
         if self.settings
-            && !self.shortcuts_page
+            && self.settings_page == SettingsPage::Theme
+            && self.ui.theme_editor.is_none()
             && self.opacity_focused
+            && self.focus.is_focused(window)
             && !event.keystroke.modifiers.modified()
         {
             let opacity = self.preferences.appearance.background_opacity;
@@ -2550,20 +2584,7 @@ impl Root {
                 return;
             }
         }
-        if self.settings && !self.shortcuts_page && !event.keystroke.modifiers.modified() {
-            let theme = match event.keystroke.key.as_str() {
-                "1" => Some(Theme::System),
-                "2" => Some(Theme::Light),
-                "3" => Some(Theme::Dark),
-                _ => None,
-            };
-            if let Some(theme) = theme {
-                self.set_theme(theme, window, cx);
-                cx.stop_propagation();
-                return;
-            }
-        }
-        let Some(shortcut) = global_shortcut(&event.keystroke) else {
+        let Some(shortcut) = self.bindings.lookup(&event.keystroke) else {
             return;
         };
         if self.settings
@@ -2596,6 +2617,8 @@ impl Root {
             GlobalShortcut::PreviousPane => self.cycle_pane(true, false, window, cx),
             GlobalShortcut::MovePaneNext => self.cycle_pane(false, true, window, cx),
             GlobalShortcut::MovePanePrevious => self.cycle_pane(true, true, window, cx),
+            GlobalShortcut::FontIncrease => self.change_font_size(FONT_STEP, window, cx),
+            GlobalShortcut::FontDecrease => self.change_font_size(-FONT_STEP, window, cx),
             GlobalShortcut::GrowPane => self.resize_pane(0.05, window, cx),
             GlobalShortcut::ShrinkPane => self.resize_pane(-0.05, window, cx),
             GlobalShortcut::TogglePaneMaximize => {
@@ -2647,6 +2670,7 @@ impl Root {
 impl Render for Root {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = resolved_theme(self.preferences.appearance.theme, window.appearance());
+        let chrome = terminal_palette(theme, &self.preferences).chrome();
         let Chrome {
             bg,
             bar,
@@ -2655,7 +2679,7 @@ impl Render for Root {
             selected,
             accent,
             border,
-        } = terminal_palette(theme, &self.preferences).chrome();
+        } = chrome;
         let mut tabs = div()
             .id("tab-scroll")
             .flex()
@@ -2757,11 +2781,7 @@ impl Render for Root {
                     .child(
                         div()
                             .text_size(px(11.))
-                            .child(if cfg!(target_os = "macos") {
-                                "⌘ T"
-                            } else {
-                                "Ctrl Shift T"
-                            }),
+                            .child(self.bindings.label(GlobalShortcut::NewTab)),
                     )
                     .child(
                         div()
@@ -2783,14 +2803,17 @@ impl Render for Root {
                 if root.opacity_drag.is_some() && event.pressed_button == Some(MouseButton::Left) {
                     root.opacity_from_pointer(event.position.x, window, cx);
                 }
+                if event.pressed_button == Some(MouseButton::Left) {
+                    root.color_from_pointer(event.position.x, window, cx);
+                }
             }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|root, _, _, _| root.opacity_drag = None),
+                cx.listener(|root, _, _, _| root.end_drag()),
             )
             .on_mouse_up_out(
                 MouseButton::Left,
-                cx.listener(|root, _, _, _| root.opacity_drag = None),
+                cx.listener(|root, _, _, _| root.end_drag()),
             )
             .when(
                 tab_bar_visible(
@@ -2801,328 +2824,7 @@ impl Render for Root {
                 |root| root.child(header),
             );
         if self.settings {
-            let mut section_tabs = div().flex().items_center().gap_6();
-            for (id, label, shortcuts) in [
-                ("appearance-page", "Aspetto e temi", false),
-                ("shortcuts-page", "Scorciatoie", true),
-            ] {
-                let active = self.shortcuts_page == shortcuts;
-                section_tabs = section_tabs.child(
-                    div()
-                        .id(id)
-                        .flex()
-                        .flex_col()
-                        .cursor_pointer()
-                        .text_color(rgb(if active { text } else { muted }))
-                        .child(div().pb_3().child(label))
-                        .child(
-                            div()
-                                .h(px(2.))
-                                .w_full()
-                                .bg(rgb(if active { accent } else { bg })),
-                        )
-                        .on_click(cx.listener(move |root, _, _, cx| {
-                            root.shortcuts_page = shortcuts;
-                            cx.notify();
-                        })),
-                );
-            }
-            let mut page = div()
-                .id("settings-page")
-                .flex_1()
-                .overflow_y_scroll()
-                .px_8()
-                .py_6()
-                .flex()
-                .flex_col()
-                .gap_4()
-                .child(div().text_size(px(24.)).child("Impostazioni"))
-                .child(
-                    div()
-                        .text_size(px(13.))
-                        .text_color(rgb(muted))
-                        .child("Il tuo terminale, configurato come preferisci."),
-                )
-                .child(
-                    div()
-                        .pt_3()
-                        .border_b_1()
-                        .border_color(rgb(border))
-                        .child(section_tabs),
-                );
-            if self.shortcuts_page {
-                page = page.child(div().pt_3().text_size(px(17.)).child("Scorciatoie da tastiera"))
-                    .child(div().text_size(px(13.)).text_color(rgb(muted)).child("Combinazioni attuali · la personalizzazione sarà disponibile in una versione futura."));
-                let rows = if cfg!(target_os = "macos") {
-                    [
-                        ("Nuova tab", "⌘ T"),
-                        ("Modalità tab", "⌥ T"),
-                        ("Modalità pannello", "⌥ P"),
-                        ("Modalità ridimensionamento", "⌥ N"),
-                        ("Rinomina tab", "⌘ Shift R"),
-                        ("Riordina tab", "⌘ Option Shift PageUp / PageDown"),
-                        ("Chiudi tab", "⌘ W"),
-                        ("Tab successiva", "Ctrl Tab"),
-                        ("Tab precedente", "Ctrl Shift Tab"),
-                        ("Dividi affiancato", "⌘ D"),
-                        ("Dividi sopra/sotto", "⌘ Shift D"),
-                        ("Chiudi pannello", "⌘ Shift W"),
-                        ("Massimizza pannello", "⌘ Shift Enter"),
-                        ("Sposta pannello in nuova tab", "⌘ Shift E"),
-                        ("Cambia pannello", "⌘ Option ← / →"),
-                        ("Sposta pannello", "⌘ Option Shift ← / →"),
-                        ("Ridimensiona pannello", "⌘ Option ↑ / ↓"),
-                        ("Sposta di una parola", "⌥ ← / →"),
-                        ("Copia", "⌘ C"),
-                        ("Incolla", "⌘ V"),
-                        ("Impostazioni", "⌘ ,"),
-                    ]
-                } else {
-                    [
-                        ("Nuova tab", "Ctrl Shift T"),
-                        ("Modalità tab", "Alt T"),
-                        ("Modalità pannello", "Alt P"),
-                        ("Modalità ridimensionamento", "Alt N"),
-                        ("Rinomina tab", "Ctrl Shift R"),
-                        ("Riordina tab", "Ctrl Alt Shift PageUp / PageDown"),
-                        ("Chiudi tab", "Ctrl Shift W"),
-                        ("Tab successiva", "Ctrl Tab"),
-                        ("Tab precedente", "Ctrl Shift Tab"),
-                        ("Dividi affiancato", "Ctrl Shift D"),
-                        ("Dividi sopra/sotto", "Ctrl Alt Shift D"),
-                        ("Chiudi pannello", "Ctrl Alt Shift W"),
-                        ("Massimizza pannello", "Ctrl Shift Enter"),
-                        ("Sposta pannello in nuova tab", "Ctrl Shift E"),
-                        ("Cambia pannello", "Ctrl Alt ← / →"),
-                        ("Sposta pannello", "Ctrl Alt Shift ← / →"),
-                        ("Ridimensiona pannello", "Ctrl Alt ↑ / ↓"),
-                        ("Sposta di una parola", "Alt ← / →"),
-                        ("Copia", "Ctrl Shift C"),
-                        ("Incolla", "Ctrl Shift V"),
-                        ("Impostazioni", "Ctrl Shift ,"),
-                    ]
-                };
-                for (label, keys) in rows {
-                    page = page.child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .py_3()
-                            .border_b_1()
-                            .border_color(rgb(border))
-                            .child(div().child(label))
-                            .child(
-                                div()
-                                    .px_3()
-                                    .py_2()
-                                    .rounded_md()
-                                    .bg(rgb(bar))
-                                    .text_color(rgb(muted))
-                                    .child(keys),
-                            ),
-                    );
-                }
-            } else {
-                page = page
-                    .child(div().pt_3().text_size(px(16.)).child("Modalità"))
-                    .child(div().text_size(px(13.)).text_color(rgb(muted)).child(
-                        "Scegli quale variante usare. Sistema segue l’aspetto del dispositivo; scegliere un tema qui sotto imposta la variante corrispondente.",
-                    ));
-                let mut modes = div().flex().flex_wrap().gap_2();
-                for (id, label, mode) in [
-                    ("system", "Sistema    1", Theme::System),
-                    ("light", "Sempre chiaro    2", Theme::Light),
-                    ("dark", "Sempre scuro    3", Theme::Dark),
-                ] {
-                    let active = self.preferences.appearance.theme == mode;
-                    modes = modes.child(
-                        div()
-                            .id(id)
-                            .px_4()
-                            .py_3()
-                            .rounded_md()
-                            .cursor_pointer()
-                            .bg(rgb(if active { selected } else { bar }))
-                            .text_color(rgb(if active { text } else { muted }))
-                            .child(label)
-                            .on_click(cx.listener(move |root, _, window, cx| {
-                                root.set_theme(mode, window, cx)
-                            })),
-                    );
-                }
-                page = page.child(modes);
-                page = page
-                    .child(
-                        div()
-                            .pt_3()
-                            .text_size(px(16.))
-                            .child("Opacità dello sfondo"),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .text_color(rgb(muted))
-                            .child("Regola la visibilità di ciò che si trova dietro il terminale."),
-                    );
-                let opacity = self.preferences.appearance.background_opacity;
-                let fraction = ((opacity - 0.5) / 0.5).clamp(0., 1.);
-                let bounds = std::rc::Rc::new(std::cell::Cell::new(None));
-                let measured = bounds.clone();
-                let slider = div()
-                    .id("background-opacity")
-                    .relative()
-                    .w(px(260.))
-                    .max_w_full()
-                    .h(px(32.))
-                    .cursor_pointer()
-                    .child(
-                        div()
-                            .absolute()
-                            .left_0()
-                            .right_0()
-                            .top(px(13.))
-                            .h(px(6.))
-                            .rounded_full()
-                            .bg(rgb(border)),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .left_0()
-                            .top(px(13.))
-                            .h(px(6.))
-                            .w(gpui::relative(fraction))
-                            .rounded_full()
-                            .bg(rgb(accent)),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .left(gpui::relative(fraction))
-                            .top(px(9.))
-                            .ml(px(-7.))
-                            .size(px(14.))
-                            .rounded_full()
-                            .bg(rgb(accent)),
-                    )
-                    .child(
-                        gpui::canvas(move |area, _, _| measured.set(Some(area)), |_, _, _, _| {})
-                            .absolute()
-                            .size_full(),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |root, event: &MouseDownEvent, window, cx| {
-                            root.opacity_drag = bounds.get();
-                            root.opacity_focused = true;
-                            root.focus.focus(window);
-                            root.opacity_from_pointer(event.position.x, window, cx);
-                        }),
-                    );
-                page = page.child(
-                    div().flex().items_center().gap_4().child(slider).child(
-                        div()
-                            .min_w(px(48.))
-                            .text_size(px(13.))
-                            .text_color(rgb(text))
-                            .child(format!("{:.0}%", opacity * 100.)),
-                    ),
-                );
-                for (label, mode, palettes) in [
-                    ("Temi scuri", Theme::Dark, &DARK_PALETTES[..]),
-                    ("Temi chiari", Theme::Light, &LIGHT_PALETTES[..]),
-                ] {
-                    page = page.child(div().pt_3().text_size(px(16.)).child(label));
-                    let chosen = if mode == Theme::Light {
-                        &self.preferences.appearance.light_palette
-                    } else {
-                        &self.preferences.appearance.dark_palette
-                    };
-                    let mut cards = div().flex().flex_wrap().gap_3();
-                    for palette in palettes {
-                        let active = chosen == palette.id;
-                        let id = palette.id;
-                        cards = cards.child(
-                            div()
-                                .id(id)
-                                .w(px(150.))
-                                .p_2()
-                                .rounded_md()
-                                .cursor_pointer()
-                                .bg(rgb(bar))
-                                .border_1()
-                                .border_color(rgb(if active { accent } else { border }))
-                                .child({
-                                    let preview = palette.chrome();
-                                    div()
-                                        .h(px(60.))
-                                        .rounded_md()
-                                        .overflow_hidden()
-                                        .flex()
-                                        .flex_col()
-                                        .child(
-                                            div()
-                                                .h(px(10.))
-                                                .flex_none()
-                                                .flex()
-                                                .items_center()
-                                                .gap_1()
-                                                .px_2()
-                                                .bg(rgb(preview.bar))
-                                                .child(
-                                                    div()
-                                                        .w(px(18.))
-                                                        .h(px(3.))
-                                                        .rounded_full()
-                                                        .bg(rgb(preview.accent)),
-                                                )
-                                                .child(
-                                                    div()
-                                                        .w(px(18.))
-                                                        .h(px(3.))
-                                                        .rounded_full()
-                                                        .bg(rgb(preview.border)),
-                                                ),
-                                        )
-                                        .child(
-                                            div()
-                                                .flex_1()
-                                                .px_3()
-                                                .pt_1()
-                                                .bg(rgb(palette.background))
-                                                .text_color(rgb(palette.cursor))
-                                                .child("❯  _"),
-                                        )
-                                })
-                                .child(
-                                    div()
-                                        .px_1()
-                                        .pt_2()
-                                        .text_color(rgb(if active { text } else { muted }))
-                                        .child(palette.name),
-                                )
-                                .on_click(cx.listener(move |root, _, window, cx| {
-                                    root.set_palette(mode, id, window, cx)
-                                })),
-                        );
-                    }
-                    page = page.child(cards);
-                }
-                page = page.child(div().pt_2().text_size(px(12.)).text_color(rgb(muted))
-                    .child("Il tema si applica a tutta l’applicazione: terminale, barre, impostazioni e finestre di dialogo. Le scelte vengono salvate automaticamente. La creazione di temi personalizzati è prevista in futuro."));
-            }
-            page = page.child(
-                div()
-                    .pt_3()
-                    .text_size(px(12.))
-                    .text_color(rgb(muted))
-                    .child("Esc   Torna al terminale"),
-            );
-            if let Some(error) = &self.error {
-                page = page.child(div().text_color(rgb(0xd7786c)).child(error.clone()));
-            }
-            root = root.child(page);
+            root = root.child(self.render_settings(chrome, window, cx));
         } else if let Some(tab) = self.tabs.get(self.active) {
             let mut region = div().relative().flex_1().w_full().overflow_hidden();
             let header_height = tab_bar_height(self.tabs.len(), window.is_fullscreen());
@@ -3194,6 +2896,11 @@ impl Render for Root {
             .overflow_x_scroll()
             .bg(rgb(bar))
             .text_size(px(11.));
+        let mode_labels = [
+            self.bindings.label(GlobalShortcut::ModeTab),
+            self.bindings.label(GlobalShortcut::ModePane),
+            self.bindings.label(GlobalShortcut::ModeResize),
+        ];
         let mut controls: Vec<(&str, &str, Option<StatusAction>)> = Vec::new();
         if self.settings {
             controls.push((
@@ -3243,24 +2950,15 @@ impl Render for Root {
             use StatusAction::{Key, Mode};
             match self.mode {
                 CommandMode::Normal => {
-                    let prefix = if cfg!(target_os = "macos") {
-                        "⌥"
-                    } else {
-                        "Alt"
-                    };
                     controls.extend([
+                        (mode_labels[0].as_str(), "Tab", Some(Mode(CommandMode::Tab))),
                         (
-                            if prefix == "⌥" { "⌥ T" } else { "Alt T" },
-                            "Tab",
-                            Some(Mode(CommandMode::Tab)),
-                        ),
-                        (
-                            if prefix == "⌥" { "⌥ P" } else { "Alt P" },
+                            mode_labels[1].as_str(),
                             "Pannelli",
                             Some(Mode(CommandMode::Pane)),
                         ),
                         (
-                            if prefix == "⌥" { "⌥ N" } else { "Alt N" },
+                            mode_labels[2].as_str(),
                             "Ridimensiona",
                             Some(Mode(CommandMode::Resize)),
                         ),
@@ -3305,6 +3003,9 @@ impl Render for Root {
                     ("j↓", "", Some(Key("j"))),
                     ("k↑", "", Some(Key("k"))),
                     ("l→", "", Some(Key("l"))),
+                    ("", "Font", None),
+                    ("+", "", Some(Key("+"))),
+                    ("-", "", Some(Key("-"))),
                     ("Esc / Invio", "Esci", Some(Key("escape"))),
                 ]),
             }
@@ -3363,11 +3064,7 @@ impl Render for Root {
                         .child(
                             div()
                                 .text_size(px(11.))
-                                .child(if cfg!(target_os = "macos") {
-                                    "⌘ ,"
-                                } else {
-                                    "Ctrl Shift ,"
-                                }),
+                                .child(self.bindings.label(GlobalShortcut::Settings)),
                         )
                         .child(div().text_size(px(17.)).child("⚙"))
                         .on_click(
@@ -3486,15 +3183,20 @@ fn main() -> anyhow::Result<()> {
                             cx.notify();
                         })
                         .detach();
-                        cx.observe_window_appearance(window, |_, _, cx| cx.notify())
-                            .detach();
+                        cx.observe_window_appearance(window, |root: &mut Root, window, cx| {
+                            root.sync_component_theme(window, cx);
+                            cx.notify();
+                        })
+                        .detach();
                         let mut root = Root {
                             tabs,
                             active: 0,
                             next_id: 2,
                             next_tab_number: 2,
                             settings: false,
-                            shortcuts_page: false,
+                            settings_page: SettingsPage::Theme,
+                            ui: SettingsState::new(window, cx),
+                            bindings: std::rc::Rc::new(Bindings::new(&preferences)),
                             paste_dialog: None,
                             opacity_drag: None,
                             opacity_focused: false,
@@ -3540,6 +3242,11 @@ fn main() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Shortcut for a key press with the default bindings of the current platform.
+    fn global_shortcut(k: &gpui::Keystroke) -> Option<GlobalShortcut> {
+        Bindings::new(&Preferences::default()).lookup(k)
+    }
 
     #[test]
     fn tab_bar_visibility_tracks_platform_fullscreen_and_tab_count() {
@@ -3710,6 +3417,57 @@ mod tests {
             Some(ModeAction::Exit)
         );
         assert_eq!(tab, CommandMode::Normal);
+    }
+    #[test]
+    fn font_zoom_shortcuts_and_resize_menu_keys() {
+        let key = |name: &str| gpui::Keystroke {
+            key: name.into(),
+            ..Default::default()
+        };
+        let mut chord = gpui::Keystroke {
+            key: "=".into(),
+            ..Default::default()
+        };
+        if cfg!(target_os = "macos") {
+            chord.modifiers.platform = true;
+        } else {
+            chord.modifiers.control = true;
+            chord.modifiers.shift = true;
+        }
+        for name in ["=", "+"] {
+            chord.key = name.into();
+            assert_eq!(global_shortcut(&chord), Some(GlobalShortcut::FontIncrease));
+        }
+        for name in ["-", "_"] {
+            chord.key = name.into();
+            assert_eq!(global_shortcut(&chord), Some(GlobalShortcut::FontDecrease));
+        }
+        // Plain keys stay terminal input.
+        assert_eq!(global_shortcut(&key("-")), None);
+        assert_eq!(global_shortcut(&key("=")), None);
+
+        // In the resize menu + and - zoom and keep the menu open until Esc / Enter.
+        let mut mode = CommandMode::Resize;
+        for (name, expected) in [
+            ("+", ModeAction::FontIncrease),
+            ("=", ModeAction::FontIncrease),
+            ("-", ModeAction::FontDecrease),
+        ] {
+            assert_eq!(take_mode_action(&mut mode, &key(name)), Some(expected));
+            assert_eq!(mode, CommandMode::Resize);
+        }
+        assert_eq!(
+            take_mode_action(&mut mode, &key("enter")),
+            Some(ModeAction::Exit)
+        );
+        assert_eq!(mode, CommandMode::Normal);
+        // The other menus do not zoom.
+        for other in [CommandMode::Tab, CommandMode::Pane] {
+            assert_eq!(mode_action(other, &key("+")), None);
+        }
+        assert_eq!(stepped_font_size(14., FONT_STEP), 15.);
+        assert_eq!(stepped_font_size(MAX_FONT_SIZE, FONT_STEP), MAX_FONT_SIZE);
+        assert_eq!(stepped_font_size(MIN_FONT_SIZE, -FONT_STEP), MIN_FONT_SIZE);
     }
     #[test]
     fn directional_focus_prefers_aligned_neighbours() {
@@ -4259,21 +4017,164 @@ mod tests {
     fn mokka_is_the_default_global_theme_and_drives_the_chrome() {
         let prefs = Preferences::default();
         let palette = terminal_palette(Theme::Dark, &prefs);
-        assert_eq!(palette.id, "mokka");
+        assert_eq!(palette, DARK_PALETTES[0].palette());
+        assert_eq!(DARK_PALETTES[0].id, "mokka");
         let chrome = palette.chrome();
         assert_eq!(chrome.accent, 0xe39b45);
         assert_eq!(chrome.text, palette.foreground);
         assert_ne!(chrome.bar, chrome.bg);
-        // Every palette yields a distinct chrome so a theme change repaints the whole window.
+        // Every theme yields a distinct chrome so a theme change repaints the whole window.
         let dusk = DARK_PALETTES
             .iter()
             .find(|p| p.id == "dusk")
             .unwrap()
+            .palette()
             .chrome();
         assert_ne!(dusk.bar, chrome.bar);
-        assert_eq!(terminal_palette(Theme::Light, &prefs).id, "latte");
+        assert_eq!(
+            terminal_palette(Theme::Light, &prefs),
+            LIGHT_PALETTES[0].palette()
+        );
+        assert_eq!(LIGHT_PALETTES[0].id, "latte");
         assert_eq!(mix(0x000000, 0xffffff, 0.5), 0x808080);
         assert_eq!(mix(0x102030, 0x102030, 0.7), 0x102030);
+    }
+    fn sample_theme(name: &str, mode: ThemeVariant) -> mokkaterm_config::CustomTheme {
+        mokkaterm_config::CustomTheme {
+            name: name.into(),
+            mode,
+            background: "#010203".into(),
+            foreground: "#fafbfc".into(),
+            cursor: "#ff0000".into(),
+            window: "#111111".into(),
+            bar: "#222222".into(),
+            muted: "#777777".into(),
+            selected: "#333333".into(),
+            accent: "#00ff00".into(),
+            border: "#444444".into(),
+        }
+    }
+    #[test]
+    fn custom_themes_override_every_colour_and_appear_in_the_lists() {
+        let mut prefs = Preferences::default();
+        prefs
+            .themes
+            .insert("mine".into(), sample_theme("Mine", ThemeVariant::Dark));
+        prefs.appearance.dark_palette = "mine".into();
+        let palette = terminal_palette(Theme::Dark, &prefs);
+        assert_eq!(
+            palette.fields(),
+            [
+                0x010203, 0xfafbfc, 0xff0000, 0x111111, 0x222222, 0x777777, 0x333333, 0x00ff00,
+                0x444444
+            ]
+        );
+        assert!(!palette.ghostty);
+        let chrome = palette.chrome();
+        assert_eq!(
+            (chrome.bg, chrome.bar, chrome.accent, chrome.border),
+            (0x111111, 0x222222, 0x00ff00, 0x444444)
+        );
+        let dark = theme_entries(&prefs, ThemeVariant::Dark);
+        assert_eq!(dark.len(), DARK_PALETTES.len() + 1);
+        assert!(dark.last().is_some_and(|e| e.id == "mine" && !e.builtin));
+        assert_eq!(
+            theme_entries(&prefs, ThemeVariant::Light).len(),
+            LIGHT_PALETTES.len()
+        );
+        // A missing theme falls back to the first built-in one.
+        prefs.themes.clear();
+        assert_eq!(
+            terminal_palette(Theme::Dark, &prefs),
+            DARK_PALETTES[0].palette()
+        );
+    }
+    #[test]
+    fn hsl_conversion_round_trips_and_handles_extremes() {
+        for color in [
+            0x000000, 0xffffff, 0xe39b45, 0x1f130d, 0x71d7ce, 0x808080, 0xff0000,
+        ] {
+            let (h, s, l) = settings::rgb_to_hsl(color);
+            let back = settings::hsl_to_rgb(h, s, l);
+            for shift in [16, 8, 0] {
+                let a = ((color >> shift) & 0xff) as i32;
+                let b = ((back >> shift) & 0xff) as i32;
+                assert!((a - b).abs() <= 1, "{color:06x} -> {back:06x}");
+            }
+        }
+        assert_eq!(settings::hsl_to_rgb(0., 1., 0.5), 0xff0000);
+        assert_eq!(settings::hsl_to_rgb(120., 1., 0.5), 0x00ff00);
+        assert_eq!(settings::hsl_to_rgb(240., 1., 0.5), 0x0000ff);
+        assert_eq!(settings::hsl_to_rgb(50., 0.4, 0.), 0x000000);
+        assert_eq!(settings::hsl_to_rgb(50., 0.4, 1.), 0xffffff);
+    }
+    #[test]
+    fn every_shortcut_action_is_wired_and_defaults_do_not_conflict() {
+        use mokkaterm_config::shortcuts::ACTIONS;
+        for spec in ACTIONS {
+            let action = GlobalShortcut::from_id(spec.id);
+            assert!(action.is_some(), "{} is not wired", spec.id);
+            assert_eq!(action.map(GlobalShortcut::id), Some(spec.id));
+        }
+        for mac in [true, false] {
+            let bindings = Bindings::for_platform(&Preferences::default(), mac);
+            for spec in ACTIONS {
+                for chord in spec.defaults(mac) {
+                    let key = gpui::Keystroke {
+                        key: chord.key.clone(),
+                        modifiers: gpui::Modifiers {
+                            platform: chord.platform,
+                            control: chord.control,
+                            alt: chord.alt,
+                            shift: chord.shift,
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    };
+                    assert_eq!(
+                        bindings.lookup(&key),
+                        GlobalShortcut::from_id(spec.id),
+                        "{} {mac}",
+                        spec.id
+                    );
+                }
+            }
+        }
+    }
+    #[test]
+    fn user_shortcuts_replace_defaults_and_are_captured_from_keystrokes() {
+        let mut prefs = Preferences::default();
+        prefs
+            .shortcuts
+            .insert("tab.new".into(), "cmd+shift+n".into());
+        let bindings = Bindings::for_platform(&prefs, true);
+        let press = |key: &str, platform: bool, shift: bool| gpui::Keystroke {
+            key: key.into(),
+            modifiers: gpui::Modifiers {
+                platform,
+                shift,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert_eq!(
+            bindings.lookup(&press("n", true, true)),
+            Some(GlobalShortcut::NewTab)
+        );
+        // The old default no longer opens a tab.
+        assert_eq!(bindings.lookup(&press("t", true, false)), None);
+        assert_eq!(bindings.label(GlobalShortcut::NewTab), "⇧ ⌘ N");
+        // Shifted symbols match their base key.
+        assert_eq!(
+            bindings.lookup(&press("}", true, true)),
+            Some(GlobalShortcut::NextTab)
+        );
+        let chord = bindings::chord_from_keystroke(&press("_", true, true)).unwrap();
+        assert_eq!(chord.to_config(), "cmd+shift+-");
+        assert!(
+            bindings::chord_from_keystroke(&press("t", false, false))
+                .is_some_and(|c| !c.is_valid_binding())
+        );
     }
     #[test]
     fn keyboard_shortcuts_do_not_conflict_with_regular_input() {

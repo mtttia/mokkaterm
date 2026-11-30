@@ -14,9 +14,13 @@ Il progetto è un prototipo in sviluppo per macOS, Linux e Windows (testato sola
 
 Le immagini mostrano la GUI implementata su macOS; colori, font, trasparenza e dettagli dei componenti possono variare nel programma effettivo.
 
-| Pannelli indipendenti | Impostazioni di aspetto |
+| Pannelli indipendenti | Impostazioni · Tema |
 | --- | --- |
-| ![Due pannelli sovrapposti](docs/screenshots/pannelli.png) | ![Impostazioni di tema e opacità (tema Mokka)](docs/screenshots/impostazioni.png) |
+| ![Due pannelli sovrapposti](docs/screenshots/pannelli.png) | ![Schermata Tema: modalità e temi preferiti (tema Mokka)](docs/screenshots/impostazioni.png) |
+
+| Editor dei temi | Impostazioni · Scorciatoie |
+| --- | --- |
+| ![Editor dei temi con cursori di colore e anteprima](docs/screenshots/editor-temi.png) | ![Elenco delle scorciatoie con ricerca e modifica](docs/screenshots/scorciatoie.png) |
 
 La finestra di conferma dell'incolla permette di controllare e modificare il testo prima di inviarlo alla sessione:
 
@@ -59,11 +63,13 @@ La verifica dei processi è una fotografia dello stato al momento del controllo:
 
 ### Aspetto e controlli
 
-- Il tema è globale: cambia colori di terminale, barra delle tab, barra di stato, impostazioni e finestre di dialogo (sfondo, testo, colore primario, bordi). Il tema predefinito è **Mokka**, in tonalità caffè e crema ispirate al logo. Modalità chiara, scura o legata all'aspetto del sistema; sette preset scuri — Mokka, Midnight, Graphite, Deep sea, Aubergine, Dusk e Ghostty — e sei chiari — Latte, Cloud, Paper, Mist, Sand e Frost. Scegliere un preset imposta anche la modalità corrispondente.
+- Il tema è globale: cambia colori di terminale, barra delle tab, barra di stato, impostazioni e finestre di dialogo (sfondo, testo, colore primario, bordi). Il tema predefinito è **Mokka**, in tonalità caffè e crema ispirate al logo. Modalità chiara, scura o legata all'aspetto del sistema; sette temi scuri — Mokka, Midnight, Graphite, Deep sea, Aubergine, Dusk e Ghostty — e sei chiari — Latte, Cloud, Paper, Mist, Sand e Frost. Puoi scegliere un tema chiaro e uno scuro preferiti, e creare i tuoi con l'editor dei temi.
 - Opacità dello sfondo regolabile dalle impostazioni, da **50% a 100%**; il valore predefinito è **92%**. La visibilità dell'effetto dipende dal sistema e da ciò che si trova dietro la finestra.
-- Font e dimensione del testo configurabili nel file TOML. I preset modificano sfondo, testo predefinito e cursore del terminale e, da questi, i colori di tutta l'interfaccia; Ghostty imposta anche la propria palette ANSI, che può essere modificata dalle sequenze del terminale.
+- Font e dimensione del testo configurabili nel file TOML; la dimensione si cambia anche a runtime con `Cmd-+` / `Cmd--` o dal menu RESIZE. I preset modificano sfondo, testo predefinito e cursore del terminale e, da questi, i colori di tutta l'interfaccia; Ghostty imposta anche la propria palette ANSI, che può essere modificata dalle sequenze del terminale.
 - Barra inferiore con modalità TAB, PANE e RESIZE. I comandi e le singole direzioni sono cliccabili e disponibili anche da tastiera. In modalità TAB le frecce `←` / `→` cambiano tab senza uscire dal menu; in modalità PANE e RESIZE le frecce e `h`, `j`, `k`, `l` si possono ripetere. Si esce con `Esc`, con `Invio` o con un altro comando.
-- Impostazioni raggiungibili dall'icona in basso a destra o dalla scorciatoia di piattaforma. Le scelte di aspetto vengono salvate nella configurazione.
+- Impostazioni raggiungibili dall'icona in basso a destra o dalla scorciatoia di piattaforma, in due schermate. Le scelte vengono salvate nella configurazione.
+  - **Tema:** modalità (sistema, chiaro, scuro), tema chiaro e tema scuro preferiti, opacità dello sfondo ed **editor dei temi**. L'editor crea un tema nuovo, duplica uno esistente o modifica i tuoi temi: si dà un nome, si sceglie la famiglia (chiaro o scuro) e si imposta ciascuno dei nove colori — sfondo, testo e cursore del terminale, sfondo della finestra, barre, testo secondario, selezione, colore primario e bordi — con un campo esadecimale o con i cursori di tonalità, saturazione e luminosità, vedendo subito l'anteprima. I temi predefiniti non si modificano: si duplicano.
+  - **Scorciatoie:** elenco di tutte le combinazioni, divise per gruppo, con **ricerca** (per nome, tasti o gruppo). Per cambiarne una clicca la combinazione e premi i nuovi tasti: `Esc` annulla. La nuova combinazione deve includere `Cmd`, `Ctrl` o `Alt` e non può essere già usata da un'altra azione. **Ripristina** riporta una scorciatoia al valore predefinito, **Ripristina tutte** le azzera tutte. Le scorciatoie fisse (copia, incolla, storico, parola e uscita dai menu) sono elencate ma non modificabili.
 
 ### Incolla e protezioni
 
@@ -77,17 +83,14 @@ OSC 52 è disabilitato. Le sequenze OSC oltre 4.096 byte vengono scartate fino a
 
 Le tab, i nomi dei pannelli e il layout esistono per la durata della sessione corrente. Non sono ripristinati al riavvio; i processi non sopravvivono alla chiusura dell'app come farebbero con un daemon di multiplexing.
 
-Il crate `mokkaterm-workspace` contiene un modello serializzabile di workspace e layout, ma la GUI non espone ancora la gestione o il ripristino dei workspace. Pannelli flottanti o impilati, detach/reattach, plugin, editor di temi personalizzati e modifica delle scorciatoie sono funzionalità future. Le pagine *concept* del file FigCraft possono rappresentare anche queste proposte.
+Il crate `mokkaterm-workspace` contiene un modello serializzabile di workspace e layout, ma la GUI non espone ancora la gestione o il ripristino dei workspace. Pannelli flottanti o impilati, detach/reattach e plugin sono funzionalità future. Le pagine *concept* del file FigCraft possono rappresentare anche queste proposte.
 
 ## Roadmap
 
 Le prossime funzionalità sono elencate nell'ordine previsto. Sono obiettivi di sviluppo e non fanno ancora parte della versione attuale.
 
-1. **Tema personalizzato:** creare e configurare un tema oltre ai preset disponibili.
-2. **Scorciatoie personalizzate:** configurare le combinazioni di tastiera in base alle proprie preferenze.
-3. **Redesign delle impostazioni:** riorganizzare l'interfaccia delle impostazioni per rendere più agevole la configurazione.
-4. **Supporto ai plugin:** introdurre un sistema di estensioni per aggiungere funzionalità a MokkaTerm.
-5. **Ottimizzazione per Linux e Windows:** migliorare e validare l'esperienza su Linux e introdurre il supporto a Windows in una fase successiva al perimetro iniziale.
+1. **Supporto ai plugin:** introdurre un sistema di estensioni per aggiungere funzionalità a MokkaTerm.
+2. **Ottimizzazione per Linux e Windows:** migliorare e validare l'esperienza su Linux e introdurre il supporto a Windows in una fase successiva al perimetro iniziale.
 
 ## Uso
 
@@ -99,7 +102,7 @@ Le versioni precompilate sono nella pagina [Releases](https://github.com/mtttia/
 2. L'app non è firmata né notarizzata, quindi al primo avvio macOS la blocca. Rimuovi l'attributo di quarantena:
 
    ```sh
-   xattr -dr com.apple.quarantine /Applications/MokkaTerm.app
+   xattr -d com.apple.quarantine /Applications/MokkaTerm.app
    ```
 
    oppure apri **Impostazioni di Sistema → Privacy e sicurezza** e premi **Apri comunque** dopo il primo tentativo di apertura.
@@ -128,11 +131,13 @@ La barra mostra le azioni disponibili. Su macOS premi `Option-T`, `Option-P` o `
 | --- | --- |
 | **TAB** | `n` nuova tab; `←` / `→` cambia tab e resta nel menu; `x` chiudi; `r` rinomina. |
 | **PANE** | `n` nuovo pannello sotto quello attivo; frecce per spostarlo; `h` / `j` / `k` / `l` per spostare il focus a sinistra / in basso / in alto / a destra; `x` chiudi; `c` rinomina. |
-| **RESIZE** | Le frecce espandono il bordo nella direzione indicata; `h` / `j` / `k` / `l` riducono rispettivamente il bordo sinistro / inferiore / superiore / destro. Se non esiste uno split su quel bordo, il layout resta invariato. |
+| **RESIZE** | Le frecce espandono il bordo nella direzione indicata; `h` / `j` / `k` / `l` riducono rispettivamente il bordo sinistro / inferiore / superiore / destro. Se non esiste uno split su quel bordo, il layout resta invariato. `+` ingrandisce e `-` riduce il font (da 8 a 36 punti, un punto per volta); il valore viene salvato nella configurazione e vale per tutti i pannelli. |
 
-Le azioni direzionali di PANE e RESIZE restano attive e ripetibili, così come `←` / `→` in TAB; le altre azioni riconosciute escono dalla modalità. `Esc` o `Invio` chiudono qualsiasi modalità. Nella rinomina `Invio` conferma e `Esc` annulla; un nome vuoto conserva quello attuale. Le combinazioni `Ctrl-T`, `Ctrl-P` e `Ctrl-N` restano disponibili alla shell.
+Le azioni direzionali di PANE e RESIZE e i tasti `+` / `-` di RESIZE restano attivi e ripetibili, così come `←` / `→` in TAB; le altre azioni riconosciute escono dalla modalità. `Esc` o `Invio` chiudono qualsiasi modalità. Nella rinomina `Invio` conferma e `Esc` annulla; un nome vuoto conserva quello attuale. Le combinazioni `Ctrl-T`, `Ctrl-P` e `Ctrl-N` restano disponibili alla shell.
 
 ### Scorciatoie principali
+
+La tabella riporta i valori predefiniti.
 
 | Azione | macOS | Linux |
 | --- | --- | --- |
@@ -149,12 +154,13 @@ Le azioni direzionali di PANE e RESIZE restano attive e ripetibili, così come `
 | Cambia pannello | `Cmd-Option-←` / `→` | `Ctrl-Alt-←` / `→` |
 | Sposta pannello | `Cmd-Option-Shift-←` / `→` | `Ctrl-Alt-Shift-←` / `→` |
 | Ridimensiona pannello | `Cmd-Option-↑` / `↓` | `Ctrl-Alt-↑` / `↓` |
+| Ingrandisci / riduci il font | `Cmd-+` / `Cmd--` | `Ctrl-Shift-+` / `Ctrl-Shift--` |
 | Impostazioni | `Cmd-,` | `Ctrl-Shift-,` |
 | Scorri storico | `Shift-PageUp` / `Shift-PageDown` | `Shift-PageUp` / `Shift-PageDown` |
 | Sposta il cursore per parola | `Option-←` / `→` | `Alt-←` / `→` |
 | Copia / incolla | `Cmd-C` / `Cmd-V` | `Ctrl-Shift-C` / `Ctrl-Shift-V` |
 
-Nelle impostazioni, `1`, `2` e `3` selezionano rispettivamente sistema, chiaro e scuro; `Esc` torna al terminale. Durante la selezione, `Shift`-clic estende il testo selezionato; il mouse vicino al bordo o la rotella permettono di scorrere lo storico.
+Tutte le combinazioni della tabella, tranne quelle fisse, si possono cambiare dalla schermata **Scorciatoie** delle impostazioni; nelle impostazioni `Esc` chiude l'editor dei temi oppure torna al terminale. Durante la selezione, `Shift`-clic estende il testo selezionato; il mouse vicino al bordo o la rotella permettono di scorrere lo storico.
 
 ## Configurazione
 
@@ -163,7 +169,7 @@ MokkaTerm legge `mokkaterm/config.toml` nella directory di configurazione della 
 - **macOS:** `~/Library/Application Support/mokkaterm/config.toml`
 - **Linux:** `$XDG_CONFIG_HOME/mokkaterm/config.toml`, oppure `~/.config/mokkaterm/config.toml` se `XDG_CONFIG_HOME` non è impostata.
 
-Se il file non esiste, l'app usa i valori predefiniti senza crearlo. Il caricamento rifiuta chiavi sconosciute, valori non validi e versioni diverse da `1`; un errore di configurazione interrompe l'avvio. Le modifiche dalle impostazioni vengono validate e salvate con sostituzione atomica.
+Se il file non esiste, l'app usa i valori predefiniti senza crearlo. Il caricamento rifiuta chiavi sconosciute, valori non validi e versioni diverse da `1`; un errore di configurazione interrompe l'avvio. Le modifiche dalle impostazioni vengono validate e salvate con sostituzione atomica. Un tema personalizzato o una scorciatoia non valida (colore diverso da `#rrggbb`, azione sconosciuta, combinazione senza `cmd`, `ctrl` o `alt`, due azioni sulla stessa combinazione) interrompe l'avvio con un errore leggibile.
 
 ```toml
 version = 1
@@ -180,6 +186,27 @@ background_opacity = 0.92   # da 0.50 a 1.00
 [terminal]
 scrollback = 10000          # da 0 a 10000 righe
 
+# Temi personalizzati: l'id è in minuscolo, con cifre e '-', e non può coincidere con un tema predefinito.
+# Si possono usare come dark_palette / light_palette a seconda di `mode`.
+# [themes.mio-tema]
+# name = "Mio tema"
+# mode = "dark"             # dark, light
+# background = "#1f130d"    # sfondo del terminale
+# foreground = "#f0e2cf"    # testo del terminale
+# cursor = "#e39b45"
+# window = "#241810"        # sfondo di impostazioni e finestre
+# bar = "#33241b"           # barre delle tab e di stato, schede
+# muted = "#9a8a7a"         # testo secondario
+# selected = "#5b3d20"      # elemento selezionato
+# accent = "#e39b45"        # colore primario
+# border = "#4a3a2e"
+
+# Scorciatoie: id azione -> combinazione. Quelle omesse mantengono il valore predefinito.
+# Modificatori: cmd, ctrl, alt, shift; il tasto va in fondo, separato da '+'.
+# [shortcuts]
+# "tab.new" = "cmd+shift+n"
+# "font.increase" = "cmd+="
+
 [shell]
 # program = "/bin/zsh"      # omesso: shell predefinita come login shell
 # args = ["-i"]             # richiede program esplicito
@@ -192,6 +219,8 @@ scrollback = 10000          # da 0 a 10000 righe
 # args = ["-i"]
 # directory = "/percorso/esistente"
 ```
+
+Id delle azioni per `[shortcuts]`: `tab.new`, `tab.close`, `tab.rename`, `tab.next`, `tab.previous`, `tab.move_left`, `tab.move_right`, `pane.split_horizontal`, `pane.split_vertical`, `pane.close`, `pane.maximize`, `pane.to_new_tab`, `pane.next`, `pane.previous`, `pane.move_next`, `pane.move_previous`, `pane.grow`, `pane.shrink`, `mode.tab`, `mode.pane`, `mode.resize`, `font.increase`, `font.decrease`, `settings`. Il valore sostituisce tutte le combinazioni predefinite dell'azione; la schermata **Scorciatoie** delle impostazioni li scrive per te.
 
 I profili nominati si definiscono in `[profiles.nome]` e si selezionano con `default_profile`; senza un profilo selezionato viene usata la sezione `[shell]`. Se specifichi `program`, aggiungi ad `args` le opzioni desiderate, comprese quelle per una login shell. `TERM` e `COLORTERM` sono gestite da MokkaTerm e non possono essere sovrascritte in `[shell.env]`.
 
