@@ -193,10 +193,10 @@ fn display_key(key: &str) -> String {
         "right" => "→".into(),
         "up" => "↑".into(),
         "down" => "↓".into(),
-        "enter" => "Invio".into(),
+        "enter" => "Enter".into(),
         "escape" => "Esc".into(),
         "tab" => "Tab".into(),
-        "space" => "Spazio".into(),
+        "space" => "Space".into(),
         "backspace" => "⌫".into(),
         "delete" => "⌦".into(),
         "pageup" => "PageUp".into(),
@@ -213,8 +213,8 @@ fn display_key(key: &str) -> String {
 #[derive(Debug, Clone, Copy)]
 pub struct ActionSpec {
     pub id: &'static str,
+    /// Group id: `tab`, `pane`, `mode` or `view`.
     pub group: &'static str,
-    pub label: &'static str,
     pub mac: &'static [&'static str],
     pub other: &'static [&'static str],
 }
@@ -227,179 +227,121 @@ impl ActionSpec {
 }
 
 macro_rules! action {
-    ($id:literal, $group:expr, $label:literal, [$($mac:literal),*], [$($other:literal),*]) => {
-        ActionSpec { id: $id, group: $group, label: $label, mac: &[$($mac),*], other: &[$($other),*] }
+    ($id:literal, $group:expr, [$($mac:literal),*], [$($other:literal),*]) => {
+        ActionSpec { id: $id, group: $group, mac: &[$($mac),*], other: &[$($other),*] }
     };
 }
 
-pub const GROUP_TAB: &str = "Tab";
-pub const GROUP_PANE: &str = "Pannelli";
-pub const GROUP_MODE: &str = "Modalità";
-pub const GROUP_VIEW: &str = "Aspetto";
+pub const GROUP_TAB: &str = "tab";
+pub const GROUP_PANE: &str = "pane";
+pub const GROUP_MODE: &str = "mode";
+pub const GROUP_VIEW: &str = "view";
 
 pub const ACTIONS: &[ActionSpec] = &[
-    action!(
-        "tab.new",
-        GROUP_TAB,
-        "Nuova tab",
-        ["cmd+t"],
-        ["ctrl+shift+t"]
-    ),
-    action!(
-        "tab.close",
-        GROUP_TAB,
-        "Chiudi tab",
-        ["cmd+w"],
-        ["ctrl+shift+w"]
-    ),
-    action!(
-        "tab.rename",
-        GROUP_TAB,
-        "Rinomina tab",
-        ["cmd+shift+r"],
-        ["ctrl+shift+r"]
-    ),
+    action!("tab.new", GROUP_TAB, ["cmd+t"], ["ctrl+shift+t"]),
+    action!("tab.close", GROUP_TAB, ["cmd+w"], ["ctrl+shift+w"]),
+    action!("tab.rename", GROUP_TAB, ["cmd+shift+r"], ["ctrl+shift+r"]),
     action!(
         "tab.next",
         GROUP_TAB,
-        "Tab successiva",
         ["ctrl+tab", "cmd+shift+]"],
         ["ctrl+tab"]
     ),
     action!(
         "tab.previous",
         GROUP_TAB,
-        "Tab precedente",
         ["ctrl+shift+tab", "cmd+shift+["],
         ["ctrl+shift+tab"]
     ),
     action!(
         "tab.move_left",
         GROUP_TAB,
-        "Sposta tab a sinistra",
         ["cmd+alt+shift+pageup"],
         ["ctrl+alt+shift+pageup"]
     ),
     action!(
         "tab.move_right",
         GROUP_TAB,
-        "Sposta tab a destra",
         ["cmd+alt+shift+pagedown"],
         ["ctrl+alt+shift+pagedown"]
     ),
     action!(
         "pane.split_horizontal",
         GROUP_PANE,
-        "Dividi affiancato",
         ["cmd+d"],
         ["ctrl+shift+d"]
     ),
     action!(
         "pane.split_vertical",
         GROUP_PANE,
-        "Dividi sopra e sotto",
         ["cmd+shift+d"],
         ["ctrl+alt+shift+d"]
     ),
     action!(
         "pane.close",
         GROUP_PANE,
-        "Chiudi pannello",
         ["cmd+shift+w"],
         ["ctrl+alt+shift+w"]
     ),
     action!(
         "pane.maximize",
         GROUP_PANE,
-        "Massimizza o ripristina pannello",
         ["cmd+shift+enter"],
         ["ctrl+shift+enter"]
     ),
     action!(
         "pane.to_new_tab",
         GROUP_PANE,
-        "Sposta pannello in una nuova tab",
         ["cmd+shift+e"],
         ["ctrl+shift+e"]
     ),
     action!(
         "pane.next",
         GROUP_PANE,
-        "Pannello successivo",
         ["cmd+alt+right"],
         ["ctrl+alt+right"]
     ),
     action!(
         "pane.previous",
         GROUP_PANE,
-        "Pannello precedente",
         ["cmd+alt+left"],
         ["ctrl+alt+left"]
     ),
     action!(
         "pane.move_next",
         GROUP_PANE,
-        "Sposta pannello avanti",
         ["cmd+alt+shift+right"],
         ["ctrl+alt+shift+right"]
     ),
     action!(
         "pane.move_previous",
         GROUP_PANE,
-        "Sposta pannello indietro",
         ["cmd+alt+shift+left"],
         ["ctrl+alt+shift+left"]
     ),
-    action!(
-        "pane.grow",
-        GROUP_PANE,
-        "Ingrandisci pannello",
-        ["cmd+alt+up"],
-        ["ctrl+alt+up"]
-    ),
+    action!("pane.grow", GROUP_PANE, ["cmd+alt+up"], ["ctrl+alt+up"]),
     action!(
         "pane.shrink",
         GROUP_PANE,
-        "Riduci pannello",
         ["cmd+alt+down"],
         ["ctrl+alt+down"]
     ),
-    action!("mode.tab", GROUP_MODE, "Menu tab", ["alt+t"], ["alt+t"]),
-    action!(
-        "mode.pane",
-        GROUP_MODE,
-        "Menu pannelli",
-        ["alt+p"],
-        ["alt+p"]
-    ),
-    action!(
-        "mode.resize",
-        GROUP_MODE,
-        "Menu ridimensiona",
-        ["alt+n"],
-        ["alt+n"]
-    ),
+    action!("mode.tab", GROUP_MODE, ["alt+t"], ["alt+t"]),
+    action!("mode.pane", GROUP_MODE, ["alt+p"], ["alt+p"]),
+    action!("mode.resize", GROUP_MODE, ["alt+n"], ["alt+n"]),
     action!(
         "font.increase",
         GROUP_VIEW,
-        "Ingrandisci il font",
         ["cmd+=", "cmd+shift+="],
         ["ctrl+shift+="]
     ),
     action!(
         "font.decrease",
         GROUP_VIEW,
-        "Riduci il font",
         ["cmd+-", "cmd+shift+-"],
         ["ctrl+shift+-"]
     ),
-    action!(
-        "settings",
-        GROUP_VIEW,
-        "Impostazioni",
-        ["cmd+,"],
-        ["ctrl+shift+,"]
-    ),
+    action!("settings", GROUP_VIEW, ["cmd+,"], ["ctrl+shift+,"]),
 ];
 
 pub fn action(id: &str) -> Option<&'static ActionSpec> {
@@ -407,16 +349,13 @@ pub fn action(id: &str) -> Option<&'static ActionSpec> {
 }
 
 /// Fixed shortcuts shown for reference; they are not customizable.
+/// `(id, macOS keys, other platforms keys)`; the label is the catalog key `fixed.<id>`.
 pub const FIXED: &[(&str, &str, &str)] = &[
-    ("Copia", "⌘ C", "Ctrl + Shift + C"),
-    ("Incolla", "⌘ V", "Ctrl + Shift + V"),
-    (
-        "Scorri lo storico",
-        "⇧ PageUp / PageDown",
-        "Shift + PageUp / PageDown",
-    ),
-    ("Sposta il cursore per parola", "⌥ ← / →", "Alt + ← / →"),
-    ("Esci da un menu", "Esc / Invio", "Esc / Invio"),
+    ("copy", "⌘ C", "Ctrl + Shift + C"),
+    ("paste", "⌘ V", "Ctrl + Shift + V"),
+    ("scroll", "⇧ PageUp / PageDown", "Shift + PageUp / PageDown"),
+    ("word", "⌥ ← / →", "Alt + ← / →"),
+    ("exit_menu", "Esc / Enter", "Esc / Enter"),
 ];
 
 /// Effective bindings of every action for a platform: the user override (a

@@ -127,6 +127,8 @@ pub enum Theme {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Appearance {
+    /// Interface language code, see `mokkaterm_i18n::SUPPORTED`.
+    pub language: String,
     pub theme: Theme,
     pub dark_palette: String,
     pub light_palette: String,
@@ -165,6 +167,7 @@ impl Default for Preferences {
 impl Default for Appearance {
     fn default() -> Self {
         Self {
+            language: "en".into(),
             theme: Theme::Dark,
             dark_palette: "mokka".into(),
             light_palette: "latte".into(),
@@ -189,6 +192,13 @@ impl Preferences {
         }
         if self.appearance.font_family.trim().is_empty() {
             bail!("font_family must not be empty");
+        }
+        if mokkaterm_i18n::Locale::from_code(&self.appearance.language).is_none() {
+            bail!(
+                "unsupported language {:?} (available: {})",
+                self.appearance.language,
+                mokkaterm_i18n::SUPPORTED.join(", ")
+            );
         }
         self.validate_themes()?;
         self.validate_shortcuts()?;

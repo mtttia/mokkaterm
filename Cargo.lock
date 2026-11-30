@@ -3524,6 +3524,7 @@ dependencies = [
  "gpui",
  "gpui-component",
  "mokkaterm-config",
+ "mokkaterm-i18n",
  "mokkaterm-pty",
  "mokkaterm-terminal",
  "mokkaterm-workspace",
@@ -3538,10 +3539,15 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "dirs 5.0.1",
+ "mokkaterm-i18n",
  "serde",
  "tempfile",
  "toml 0.8.23",
 ]
+
+[[package]]
+name = "mokkaterm-i18n"
+version = "0.1.0"
 
 [[package]]
 name = "mokkaterm-pty"

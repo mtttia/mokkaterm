@@ -1,3 +1,3 @@
 [workspace]
-members = ["crates/pty", "crates/terminal", "crates/app", "crates/config", "crates/workspace"]
+members = ["crates/pty", "crates/terminal", "crates/app", "crates/config", "crates/workspace", "crates/i18n"]
 resolver = "2"

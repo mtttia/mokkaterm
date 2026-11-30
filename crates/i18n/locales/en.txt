@@ -1,0 +1,186 @@
+# MokkaTerm interface strings (English).
+# Format: `key = text`. `{name}` marks a placeholder filled in by `tr`.
+
+# --- Window and tabs
+tab.default_name = Terminal {number}
+pane.default_name = Pane {number}
+menu.quit = Quit MokkaTerm
+
+# --- Errors shown in the window
+error.open_session = Could not open the session: {error}
+error.open_tab = Could not open the tab: {error}
+error.create_pane = Could not create the pane: {error}
+error.remove_session = Could not remove the ended session: {error}
+error.move_pane = Could not move the pane: {error}
+error.save_settings = Could not save the settings: {error}
+
+# --- Terminal session
+session.ended = Session ended: {status}
+session.stream_closed = PTY stream closed
+
+# --- Confirmation dialogs
+dialog.close = Close
+dialog.cancel = Cancel
+dialog.close_pane.title = Close the pane?
+dialog.close_pane.busy = The pane has a running process that may be interrupted.
+dialog.close_pane.unknown = Could not check the pane's processes. Closing it may interrupt them.
+dialog.close_tab.title = Close the tab?
+dialog.close_tab.busy = The tab has running processes that may be interrupted.
+dialog.close_tab.unknown = Could not check the tab's processes. Closing it may interrupt them.
+
+# --- Paste dialog
+paste.title = Review the text to paste
+paste.help = Edit the text before sending it to the pane. Non-text control characters are removed.
+paste.hint.mac = Esc cancels · ⌘ Enter pastes
+paste.hint.other = Esc cancels · Ctrl Enter pastes
+paste.cancel = Cancel
+paste.confirm = Paste
+paste.error.too_long = Text too long: the limit is 65,536 bytes.
+paste.error.multiline = The program does not support multiline paste. Remove the line breaks or enable bracketed paste.
+
+# --- Status bar
+status.back = Back to terminal
+status.confirm = Confirm
+status.cancel = Cancel
+status.exit = Exit
+status.rename_pane = RENAME PANE
+status.rename_tab = RENAME TAB
+status.tab = Tab
+status.panes = Panes
+status.resize = Resize
+status.mode.tab = TAB
+status.mode.pane = PANE
+status.mode.resize = RESIZE
+status.new = New
+status.switch = Switch
+status.close = Close
+status.rename = Rename
+status.move = Move
+status.focus = Focus
+status.grow = Grow
+status.shrink = Shrink
+status.font = Font
+
+# --- Settings: common
+settings.title = Settings
+settings.subtitle = Your terminal, set up the way you like it.
+settings.tab.theme = Theme
+settings.tab.shortcuts = Shortcuts
+settings.footer.back = Esc   Back to the terminal
+settings.footer.editor = Esc   Close the editor without saving
+
+# --- Settings: theme page
+theme.mode.title = Mode
+theme.mode.help = System follows the device appearance; otherwise it always uses the light or dark theme chosen below.
+theme.mode.system = System
+theme.mode.light = Light
+theme.mode.dark = Dark
+theme.light.title = Preferred light theme
+theme.light.help = Used in light mode, or with System when the device is light.
+theme.dark.title = Preferred dark theme
+theme.dark.help = Used in dark mode, or with System when the device is dark.
+theme.opacity.title = Background opacity
+theme.opacity.help = Adjust how much shows through behind the terminal.
+theme.editor.title = Theme editor
+theme.editor.help = Create a theme from scratch or start from an existing one: built-in themes are duplicated, your own can be edited.
+theme.editor.new = New theme
+theme.saved_note = Your choices are saved automatically in the configuration file.
+theme.card.custom = custom
+theme.row.light = light
+theme.row.dark = dark
+theme.row.builtin = built-in
+theme.row.custom = custom
+theme.row.duplicate = Duplicate
+theme.row.edit = Edit
+theme.row.delete = Delete
+
+# --- Settings: theme editor
+editor.back = ← Themes
+editor.title.new = New theme
+editor.title.edit = Edit theme
+editor.default_name = New theme
+editor.copy_name = {name} copy
+editor.name = Name
+editor.name_placeholder = Theme name
+editor.family = Family
+editor.preview = Preview
+editor.save = Save and use
+editor.cancel = Cancel
+editor.hue = Hue
+editor.saturation = Saturation
+editor.lightness = Lightness
+editor.error.empty_name = Give the theme a name.
+editor.error.bad_name = The name must contain letters or numbers.
+editor.sample.secondary = # secondary text
+editor.sample.selected = selected line
+
+theme_field.background = Terminal background
+theme_field.background.help = Background of the terminal
+theme_field.foreground = Terminal text
+theme_field.foreground.help = Default text color of the terminal
+theme_field.cursor = Cursor
+theme_field.cursor.help = Terminal cursor
+theme_field.window = Window background
+theme_field.window.help = Background of settings and dialogs
+theme_field.bar = Bars
+theme_field.bar.help = Tab bar, status bar and cards
+theme_field.muted = Secondary text
+theme_field.muted.help = Dimmed text and icons
+theme_field.selected = Selection
+theme_field.selected.help = Selected item
+theme_field.accent = Primary color
+theme_field.accent.help = Accents, indicators and buttons
+theme_field.border = Borders
+theme_field.border.help = Borders and separators
+
+# --- Settings: shortcuts page
+shortcuts.title = Keyboard shortcuts
+shortcuts.help = Click a shortcut and press the new keys to change it. Esc cancels.
+shortcuts.search = Search shortcuts…
+shortcuts.reset = Reset
+shortcuts.reset_all = Reset all
+shortcuts.capturing = Press the new keys…
+shortcuts.empty = No shortcut matches your search.
+shortcuts.fixed.title = Fixed
+shortcuts.fixed.help = Not editable: they are part of the terminal's behavior.
+shortcuts.error.unsupported_key = This key cannot be part of a shortcut.
+shortcuts.error.needs_modifier.mac = Use at least one of ⌘, ⌃ and ⌥, otherwise the shortcut would block typing.
+shortcuts.error.needs_modifier.other = Use at least one of Super, Ctrl and Alt, otherwise the shortcut would block typing.
+shortcuts.error.conflict = {keys} is already used by “{action}”. Change that one first.
+
+# --- Shortcut groups and actions
+group.tab = Tab
+group.pane = Panes
+group.mode = Menus
+group.view = Appearance
+
+action.tab.new = New tab
+action.tab.close = Close tab
+action.tab.rename = Rename tab
+action.tab.next = Next tab
+action.tab.previous = Previous tab
+action.tab.move_left = Move tab left
+action.tab.move_right = Move tab right
+action.pane.split_horizontal = Split side by side
+action.pane.split_vertical = Split top and bottom
+action.pane.close = Close pane
+action.pane.maximize = Maximize or restore pane
+action.pane.to_new_tab = Move pane to a new tab
+action.pane.next = Next pane
+action.pane.previous = Previous pane
+action.pane.move_next = Move pane forward
+action.pane.move_previous = Move pane backward
+action.pane.grow = Grow pane
+action.pane.shrink = Shrink pane
+action.mode.tab = Tab menu
+action.mode.pane = Pane menu
+action.mode.resize = Resize menu
+action.font.increase = Increase font size
+action.font.decrease = Decrease font size
+action.settings = Settings
+
+fixed.copy = Copy
+fixed.paste = Paste
+fixed.scroll = Scroll history
+fixed.word = Move cursor by word
+fixed.exit_menu = Leave a menu

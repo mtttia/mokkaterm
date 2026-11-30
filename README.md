@@ -14,11 +14,11 @@ Il progetto è un prototipo in sviluppo per macOS, Linux e Windows (testato sola
 
 Le immagini mostrano la GUI implementata su macOS; colori, font, trasparenza e dettagli dei componenti possono variare nel programma effettivo.
 
-| Pannelli indipendenti | Impostazioni · Tema |
+| Pannelli indipendenti | Settings · Theme |
 | --- | --- |
 | ![Due pannelli sovrapposti](docs/screenshots/pannelli.png) | ![Schermata Tema: modalità e temi preferiti (tema Mokka)](docs/screenshots/impostazioni.png) |
 
-| Editor dei temi | Impostazioni · Scorciatoie |
+| Theme editor | Settings · Shortcuts |
 | --- | --- |
 | ![Editor dei temi con cursori di colore e anteprima](docs/screenshots/editor-temi.png) | ![Elenco delle scorciatoie con ricerca e modifica](docs/screenshots/scorciatoie.png) |
 
@@ -53,7 +53,7 @@ Colori: espresso `#2B1A12`, faccetta `#4A2F22`, crema `#E39B45`. Il logo non è 
 
 ### Tab e pannelli
 
-- Creazione, chiusura, rinomina, riordino e selezione delle tab. La barra scorre orizzontalmente; su macOS è integrata nella barra del titolo e, in fullscreen con una sola tab, viene nascosta; l'app registra un menu nativo con «Esci» (⌘Q). Le tab hanno un contatore globale (Terminal 1, 2, …) e ogni tab ha un proprio contatore dei pannelli (Pannello 1, 2, 3, … che riparte da 1 in ogni tab). Su Linux compare con almeno due tab.
+- Creazione, chiusura, rinomina, riordino e selezione delle tab. La barra scorre orizzontalmente; su macOS è integrata nella barra del titolo e, in fullscreen con una sola tab, viene nascosta; l'app registra un menu nativo con «Quit MokkaTerm» (⌘Q). Le tab hanno un contatore globale (Terminal 1, 2, …) e ogni tab ha un proprio contatore dei pannelli (Pane 1, 2, 3, … che riparte da 1 in ogni tab). Su Linux compare con almeno due tab.
 - Split ricorsivi affiancati o sovrapposti. Ogni pannello mantiene la propria shell, il PTY e lo stato terminale; i pannelli non visibili continuano a ricevere output mentre l'app è aperta.
 - Focus, spostamento, ridimensionamento, chiusura, rinomina e massimizzazione temporanea dei pannelli. Un pannello può essere spostato in una nuova tab. Quando la tab contiene un solo pannello, la sua intestazione è nascosta.
 - Le dimensioni del pannello vengono tradotte in righe e colonne e propagate al PTY. Quando una sessione termina, il pannello viene rimosso; se era l'ultimo della tab, si chiude anche la tab.
@@ -63,13 +63,14 @@ La verifica dei processi è una fotografia dello stato al momento del controllo:
 
 ### Aspetto e controlli
 
+- L'interfaccia è disponibile **solo in inglese**; tutte le scritte sono in un catalogo (vedi «Internazionalizzazione») pronto ad accogliere altre lingue.
 - Il tema è globale: cambia colori di terminale, barra delle tab, barra di stato, impostazioni e finestre di dialogo (sfondo, testo, colore primario, bordi). Il tema predefinito è **Mokka**, in tonalità caffè e crema ispirate al logo. Modalità chiara, scura o legata all'aspetto del sistema; sette temi scuri — Mokka, Midnight, Graphite, Deep sea, Aubergine, Dusk e Ghostty — e sei chiari — Latte, Cloud, Paper, Mist, Sand e Frost. Puoi scegliere un tema chiaro e uno scuro preferiti, e creare i tuoi con l'editor dei temi.
 - Opacità dello sfondo regolabile dalle impostazioni, da **50% a 100%**; il valore predefinito è **92%**. La visibilità dell'effetto dipende dal sistema e da ciò che si trova dietro la finestra.
 - Font e dimensione del testo configurabili nel file TOML; la dimensione si cambia anche a runtime con `Cmd-+` / `Cmd--` o dal menu RESIZE. I preset modificano sfondo, testo predefinito e cursore del terminale e, da questi, i colori di tutta l'interfaccia; Ghostty imposta anche la propria palette ANSI, che può essere modificata dalle sequenze del terminale.
 - Barra inferiore con modalità TAB, PANE e RESIZE. I comandi e le singole direzioni sono cliccabili e disponibili anche da tastiera. In modalità TAB le frecce `←` / `→` cambiano tab senza uscire dal menu; in modalità PANE e RESIZE le frecce e `h`, `j`, `k`, `l` si possono ripetere. Si esce con `Esc`, con `Invio` o con un altro comando.
 - Impostazioni raggiungibili dall'icona in basso a destra o dalla scorciatoia di piattaforma, in due schermate. Le scelte vengono salvate nella configurazione.
-  - **Tema:** modalità (sistema, chiaro, scuro), tema chiaro e tema scuro preferiti, opacità dello sfondo ed **editor dei temi**. L'editor crea un tema nuovo, duplica uno esistente o modifica i tuoi temi: si dà un nome, si sceglie la famiglia (chiaro o scuro) e si imposta ciascuno dei nove colori — sfondo, testo e cursore del terminale, sfondo della finestra, barre, testo secondario, selezione, colore primario e bordi — con un campo esadecimale o con i cursori di tonalità, saturazione e luminosità, vedendo subito l'anteprima. I temi predefiniti non si modificano: si duplicano.
-  - **Scorciatoie:** elenco di tutte le combinazioni, divise per gruppo, con **ricerca** (per nome, tasti o gruppo). Per cambiarne una clicca la combinazione e premi i nuovi tasti: `Esc` annulla. La nuova combinazione deve includere `Cmd`, `Ctrl` o `Alt` e non può essere già usata da un'altra azione. **Ripristina** riporta una scorciatoia al valore predefinito, **Ripristina tutte** le azzera tutte. Le scorciatoie fisse (copia, incolla, storico, parola e uscita dai menu) sono elencate ma non modificabili.
+  - **Theme:** modalità (System, Light, Dark), tema chiaro e tema scuro preferiti, opacità dello sfondo e **theme editor**. L'editor crea un tema nuovo, duplica uno esistente o modifica i tuoi temi: si dà un nome, si sceglie la famiglia (chiaro o scuro) e si imposta ciascuno dei nove colori — sfondo, testo e cursore del terminale, sfondo della finestra, barre, testo secondario, selezione, colore primario e bordi — con un campo esadecimale o con i cursori di tonalità, saturazione e luminosità, vedendo subito l'anteprima. I temi predefiniti non si modificano: si duplicano.
+  - **Shortcuts:** elenco di tutte le combinazioni, divise per gruppo, con **ricerca** (per nome, tasti o gruppo). Per cambiarne una clicca la combinazione e premi i nuovi tasti: `Esc` annulla. La nuova combinazione deve includere `Cmd`, `Ctrl` o `Alt` e non può essere già usata da un'altra azione. **Reset** riporta una scorciatoia al valore predefinito, **Reset all** le azzera tutte. Le scorciatoie fisse (copia, incolla, storico, parola e uscita dai menu) sono elencate ma non modificabili.
 
 ### Incolla e protezioni
 
@@ -160,7 +161,7 @@ La tabella riporta i valori predefiniti.
 | Sposta il cursore per parola | `Option-←` / `→` | `Alt-←` / `→` |
 | Copia / incolla | `Cmd-C` / `Cmd-V` | `Ctrl-Shift-C` / `Ctrl-Shift-V` |
 
-Tutte le combinazioni della tabella, tranne quelle fisse, si possono cambiare dalla schermata **Scorciatoie** delle impostazioni; nelle impostazioni `Esc` chiude l'editor dei temi oppure torna al terminale. Durante la selezione, `Shift`-clic estende il testo selezionato; il mouse vicino al bordo o la rotella permettono di scorrere lo storico.
+Tutte le combinazioni della tabella, tranne quelle fisse, si possono cambiare dalla schermata **Shortcuts** delle impostazioni; nelle impostazioni `Esc` chiude l'editor dei temi oppure torna al terminale. Durante la selezione, `Shift`-clic estende il testo selezionato; il mouse vicino al bordo o la rotella permettono di scorrere lo storico.
 
 ## Configurazione
 
@@ -176,6 +177,7 @@ version = 1
 # default_profile = "work"
 
 [appearance]
+language = "en"            # lingua dell'interfaccia: per ora solo en
 theme = "dark"              # system, dark, light
 dark_palette = "mokka"      # mokka, midnight, graphite, deep-sea, aubergine, dusk, ghostty
 light_palette = "latte"    # latte, cloud, paper, mist, sand, frost
@@ -220,11 +222,23 @@ scrollback = 10000          # da 0 a 10000 righe
 # directory = "/percorso/esistente"
 ```
 
-Id delle azioni per `[shortcuts]`: `tab.new`, `tab.close`, `tab.rename`, `tab.next`, `tab.previous`, `tab.move_left`, `tab.move_right`, `pane.split_horizontal`, `pane.split_vertical`, `pane.close`, `pane.maximize`, `pane.to_new_tab`, `pane.next`, `pane.previous`, `pane.move_next`, `pane.move_previous`, `pane.grow`, `pane.shrink`, `mode.tab`, `mode.pane`, `mode.resize`, `font.increase`, `font.decrease`, `settings`. Il valore sostituisce tutte le combinazioni predefinite dell'azione; la schermata **Scorciatoie** delle impostazioni li scrive per te.
+Id delle azioni per `[shortcuts]`: `tab.new`, `tab.close`, `tab.rename`, `tab.next`, `tab.previous`, `tab.move_left`, `tab.move_right`, `pane.split_horizontal`, `pane.split_vertical`, `pane.close`, `pane.maximize`, `pane.to_new_tab`, `pane.next`, `pane.previous`, `pane.move_next`, `pane.move_previous`, `pane.grow`, `pane.shrink`, `mode.tab`, `mode.pane`, `mode.resize`, `font.increase`, `font.decrease`, `settings`. Il valore sostituisce tutte le combinazioni predefinite dell'azione; la schermata **Shortcuts** delle impostazioni li scrive per te.
 
 I profili nominati si definiscono in `[profiles.nome]` e si selezionano con `default_profile`; senza un profilo selezionato viene usata la sezione `[shell]`. Se specifichi `program`, aggiungi ad `args` le opzioni desiderate, comprese quelle per una login shell. `TERM` e `COLORTERM` sono gestite da MokkaTerm e non possono essere sovrascritte in `[shell.env]`.
 
 Con `font_family = "auto"`, l'app cerca un Nerd Font monospace e, se non lo trova, usa un font di sistema. I prompt della shell normalmente non comunicano al terminale quale font scegliere: per usarne uno preciso inserisci il nome della famiglia. Se la shell non fornisce `cls`, puoi aggiungere `alias cls=clear` alla sua configurazione; MokkaTerm non aggiunge alias automaticamente.
+
+## Internazionalizzazione
+
+Le scritte visibili nell'interfaccia non sono nel codice: stanno nel catalogo `crates/i18n/locales/en.txt`, una riga `chiave = testo` per voce (`#` per i commenti, `{nome}` per i segnaposto). Il codice le richiede per chiave con `t("settings.title")` oppure, se ci sono segnaposto, con `tr("tab.default_name", &[("number", "2")])`. La lingua si sceglie con `appearance.language` nel file di configurazione; per ora l'unico valore valido è `en`, quindi l'interfaccia è solo in inglese. Un valore diverso interrompe l'avvio con un errore leggibile.
+
+Per aggiungere una lingua:
+
+1. crea `crates/i18n/locales/<codice>.txt` con **le stesse chiavi** e gli stessi segnaposto di `en.txt`;
+2. registrala in `Locale` (`crates/i18n/src/lib.rs`: variante, `from_code`, `code`, `catalog_source`) e in `SUPPORTED`;
+3. esegui `cargo test -p mokkaterm-i18n`: i test verificano che ogni lingua abbia le stesse chiavi e segnaposto dell'inglese, che ogni chiave usata nel codice esista e che nessuna chiave resti inutilizzata.
+
+Una chiave mancante fa fallire un'asserzione nelle build di debug; nelle release mostra «[missing text]». Le scritte delle azioni, dei gruppi e dei campi di tema usano chiavi costruite a partire dagli id (`action.<id>`, `group.<gruppo>`, `fixed.<id>`, `theme_field.<campo>`).
 
 ## Architettura e dettagli tecnici
 
@@ -274,6 +288,7 @@ crates/
   pty/                      PTY, thread di I/O e verifica attività processi
   config/                   Preferenze TOML, validazione e salvataggio
   workspace/                Modello e operazioni su workspace e layout
+  i18n/                     Catalogo delle scritte dell'interfaccia (inglese) e funzioni t / tr
   */tests/                  Test dei rispettivi crate
 docs/
   project.md                Specifica e direzione del progetto

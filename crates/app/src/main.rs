@@ -19,6 +19,7 @@ mod bindings;
 mod settings;
 
 use bindings::{Bindings, GlobalShortcut};
+use mokkaterm_i18n::{t, tr};
 use settings::{SettingsPage, SettingsState};
 
 gpui::actions!(paste_dialog, [Confirm]);
@@ -112,17 +113,18 @@ impl BuiltinTheme {
         }
     }
 }
-/// The colours of a theme in editing order, with their labels.
-const THEME_FIELDS: [(&str, &str); 9] = [
-    ("Sfondo terminale", "Sfondo del terminale"),
-    ("Testo terminale", "Testo predefinito del terminale"),
-    ("Cursore", "Cursore del terminale"),
-    ("Sfondo finestra", "Sfondo di impostazioni e finestre"),
-    ("Barre", "Barra delle tab, barra di stato e schede"),
-    ("Testo secondario", "Testo attenuato e icone"),
-    ("Selezione", "Elemento selezionato"),
-    ("Colore primario", "Accenti, indicatori e pulsanti"),
-    ("Bordi", "Bordi e separatori"),
+/// The colours of a theme in editing order; labels are the catalog keys
+/// `theme_field.<id>` and `theme_field.<id>.help`.
+const THEME_FIELDS: [&str; 9] = [
+    "background",
+    "foreground",
+    "cursor",
+    "window",
+    "bar",
+    "muted",
+    "selected",
+    "accent",
+    "border",
 ];
 impl Palette {
     fn fields(&self) -> [u32; 9] {
@@ -661,10 +663,12 @@ impl View {
                 }
             }
             Output::Error(e) => self.status = Some(format!("PTY error: {e}")),
-            Output::Exited(status) => self.status = Some(format!("Sessione terminata: {status}")),
+            Output::Exited(status) => {
+                self.status = Some(tr("session.ended", &[("status", &status.to_string())]))
+            }
             Output::Closed => {
                 if self.status.is_none() {
-                    self.status = Some("Flusso PTY chiuso".into());
+                    self.status = Some(t("session.stream_closed").into());
                 }
             }
             Output::Terminated => cx.emit(SessionTerminated),
@@ -1492,9 +1496,17 @@ impl Tab {
     }
     fn pane_label(&self, pane: PaneId) -> String {
         self.pane_names.get(&pane).cloned().unwrap_or_else(|| {
-            format!(
-                "Pannello {}",
-                self.pane_numbers.get(&pane).copied().unwrap_or(1)
+            tr(
+                "pane.default_name",
+                &[(
+                    "number",
+                    &self
+                        .pane_numbers
+                        .get(&pane)
+                        .copied()
+                        .unwrap_or(1)
+                        .to_string(),
+                )],
             )
         })
     }
@@ -1517,7 +1529,7 @@ impl Tab {
         let pane = PaneId(id);
         Self {
             id,
-            name: format!("Terminal {number}"),
+            name: tr("tab.default_name", &[("number", &number.to_string())]),
             layout: Layout::Pane {
                 pane_id: pane,
                 session_id: SessionId(id),
@@ -1778,8 +1790,9 @@ impl Root {
         } else {
             let tab = &mut self.tabs[index];
             if let Err(error) = tab.layout.remove(pane) {
-                self.error = Some(format!(
-                    "Impossibile rimuovere la sessione terminata: {error:#}"
+                self.error = Some(tr(
+                    "error.remove_session",
+                    &[("error", &format!("{error:#}"))],
                 ));
                 cx.notify();
                 return;
@@ -1917,7 +1930,7 @@ impl Root {
                         Ok(false) => {}
                         Err(error) => {
                             self.error =
-                                Some(format!("Impossibile spostare il pannello: {error:#}"));
+                                Some(tr("error.move_pane", &[("error", &format!("{error:#}"))]));
                             cx.notify();
                         }
                     }
@@ -2003,7 +2016,8 @@ impl Root {
                             root.focus_active(window, cx);
                         }
                         Err(error) => {
-                            root.error = Some(format!("Impossibile creare il pannello: {error:#}"))
+                            root.error =
+                                Some(tr("error.create_pane", &[("error", &format!("{error:#}"))]))
                         }
                     }
                 }
@@ -2046,15 +2060,15 @@ impl Root {
                     return;
                 }
                 let detail = if activity == mokkaterm_pty::activity::Activity::Busy {
-                    "Il pannello contiene un processo in esecuzione che potrebbe essere interrotto."
+                    t("dialog.close_pane.busy")
                 } else {
-                    "Impossibile verificare i processi del pannello. Chiudendolo potrebbero essere interrotti."
+                    t("dialog.close_pane.unknown")
                 };
                 let answer = window.prompt(
                     gpui::PromptLevel::Warning,
-                    "Chiudere il pannello?",
+                    t("dialog.close_pane.title"),
                     Some(detail),
-                    &["Chiudi", "Annulla"],
+                    &[t("dialog.close"), t("dialog.cancel")],
                     cx,
                 );
                 cx.spawn_in(window, async move |root, cx| {
@@ -2170,7 +2184,7 @@ impl Root {
         self.next_tab_number += 1;
         self.tabs.push(Tab {
             id,
-            name: format!("Terminal {number}"),
+            name: tr("tab.default_name", &[("number", &number.to_string())]),
             layout: Layout::Pane {
                 pane_id: pane,
                 session_id: SessionId(pane.0),
@@ -2221,7 +2235,9 @@ impl Root {
                         root.tabs.push(Tab::new(id, number, view));
                         root.select_tab(root.tabs.len() - 1, window, cx);
                     }
-                    Err(e) => root.error = Some(format!("Impossibile aprire la tab: {e:#}")),
+                    Err(e) => {
+                        root.error = Some(tr("error.open_tab", &[("error", &format!("{e:#}"))]))
+                    }
                 }
                 cx.notify();
             });
@@ -2272,7 +2288,13 @@ impl Root {
                     root.closing_tabs.remove(&id);
                     return;
                 };
-                if root.tabs[index].panes.keys().copied().collect::<std::collections::HashSet<_>>() != pane_ids {
+                if root.tabs[index]
+                    .panes
+                    .keys()
+                    .copied()
+                    .collect::<std::collections::HashSet<_>>()
+                    != pane_ids
+                {
                     root.closing_tabs.remove(&id);
                     root.close_tab(index, window, cx);
                     return;
@@ -2282,20 +2304,31 @@ impl Root {
                     return;
                 }
                 let detail = if activity == mokkaterm_pty::activity::Activity::Busy {
-                    "La tab contiene processi in esecuzione che potrebbero essere interrotti."
+                    t("dialog.close_tab.busy")
                 } else {
-                    "Impossibile verificare i processi della tab. Chiudendola potrebbero essere interrotti."
+                    t("dialog.close_tab.unknown")
                 };
-                let answer = window.prompt(gpui::PromptLevel::Warning, "Chiudere la tab?", Some(detail), &["Chiudi", "Annulla"], cx);
+                let answer = window.prompt(
+                    gpui::PromptLevel::Warning,
+                    t("dialog.close_tab.title"),
+                    Some(detail),
+                    &[t("dialog.close"), t("dialog.cancel")],
+                    cx,
+                );
                 cx.spawn_in(window, async move |root, cx| {
                     let confirmed = matches!(answer.await, Ok(0));
                     let _ = root.update_in(cx, |root, window, cx| {
-                        if confirmed { root.finish_close_tab(id, window, cx); }
-                        else { root.closing_tabs.remove(&id); }
+                        if confirmed {
+                            root.finish_close_tab(id, window, cx);
+                        } else {
+                            root.closing_tabs.remove(&id);
+                        }
                     });
-                }).detach();
+                })
+                .detach();
             });
-        }).detach();
+        })
+        .detach();
     }
     fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.settings = !self.settings;
@@ -2374,7 +2407,7 @@ impl Root {
         cx.spawn_in(window, async move |root, cx| {
             if let Err(e) = save.await {
                 let _ = root.update_in(cx, |root, _, cx| {
-                    root.error = Some(format!("Impossibile salvare le impostazioni: {e:#}"));
+                    root.error = Some(tr("error.save_settings", &[("error", &format!("{e:#}"))]));
                     cx.notify();
                 });
             }
@@ -2418,9 +2451,9 @@ impl Root {
             self.close_paste_dialog(window, cx);
         } else if let Some(dialog) = &mut self.paste_dialog {
             dialog.error = Some(if text.len() > 65_536 {
-                "Testo troppo lungo: il limite è 65.536 byte.".into()
+                t("paste.error.too_long").into()
             } else {
-                "Il programma non supporta l’incolla multilinea. Rimuovi gli a capo o abilita bracketed paste.".into()
+                t("paste.error.multiline").into()
             });
             cx.notify();
         }
@@ -2903,17 +2936,13 @@ impl Render for Root {
         ];
         let mut controls: Vec<(&str, &str, Option<StatusAction>)> = Vec::new();
         if self.settings {
-            controls.push((
-                "Esc",
-                "Torna al terminale",
-                Some(StatusAction::Key("escape")),
-            ));
+            controls.push(("Esc", t("status.back"), Some(StatusAction::Key("escape"))));
         } else if self.rename_tab.is_some() || self.rename_pane.is_some() {
             status = status.child(div().flex_none().text_color(rgb(accent)).child(
                 if self.rename_pane.is_some() {
-                    "RINOMINA PANNELLO"
+                    t("status.rename_pane")
                 } else {
-                    "RINOMINA TAB"
+                    t("status.rename_tab")
                 },
             ));
             let name = self
@@ -2943,70 +2972,78 @@ impl Render for Root {
                 );
             }
             controls.extend([
-                ("Enter", "Conferma", Some(StatusAction::Key("enter"))),
-                ("Esc", "Annulla", Some(StatusAction::Key("escape"))),
+                (
+                    "Enter",
+                    t("status.confirm"),
+                    Some(StatusAction::Key("enter")),
+                ),
+                ("Esc", t("status.cancel"), Some(StatusAction::Key("escape"))),
             ]);
         } else {
             use StatusAction::{Key, Mode};
             match self.mode {
                 CommandMode::Normal => {
                     controls.extend([
-                        (mode_labels[0].as_str(), "Tab", Some(Mode(CommandMode::Tab))),
+                        (
+                            mode_labels[0].as_str(),
+                            t("status.tab"),
+                            Some(Mode(CommandMode::Tab)),
+                        ),
                         (
                             mode_labels[1].as_str(),
-                            "Pannelli",
+                            t("status.panes"),
                             Some(Mode(CommandMode::Pane)),
                         ),
                         (
                             mode_labels[2].as_str(),
-                            "Ridimensiona",
+                            t("status.resize"),
                             Some(Mode(CommandMode::Resize)),
                         ),
                     ]);
                 }
                 CommandMode::Tab => controls.extend([
-                    ("", "TAB", None),
-                    ("n", "Nuova", Some(Key("n"))),
-                    ("", "Cambia", None),
+                    ("", t("status.mode.tab"), None),
+                    ("n", t("status.new"), Some(Key("n"))),
+                    ("", t("status.switch"), None),
                     ("←", "", Some(Key("left"))),
                     ("→", "", Some(Key("right"))),
-                    ("x", "Chiudi", Some(Key("x"))),
-                    ("r", "Rinomina", Some(Key("r"))),
-                    ("Esc / Invio", "Esci", Some(Key("escape"))),
+                    ("x", t("status.close"), Some(Key("x"))),
+                    ("r", t("status.rename"), Some(Key("r"))),
+                    ("Esc / Enter", t("status.exit"), Some(Key("escape"))),
                 ]),
                 CommandMode::Pane => controls.extend([
-                    ("", "PANE", None),
-                    ("n", "Nuovo", Some(Key("n"))),
-                    ("", "Sposta", None),
+                    ("", t("status.mode.pane"), None),
+                    ("n", t("status.new"), Some(Key("n"))),
+                    ("", t("status.move"), None),
                     ("←", "", Some(Key("left"))),
                     ("↑", "", Some(Key("up"))),
                     ("↓", "", Some(Key("down"))),
                     ("→", "", Some(Key("right"))),
-                    ("", "Focus", None),
+                    ("", t("status.focus"), None),
                     ("h←", "", Some(Key("h"))),
                     ("j↓", "", Some(Key("j"))),
                     ("k↑", "", Some(Key("k"))),
                     ("l→", "", Some(Key("l"))),
-                    ("x", "Chiudi", Some(Key("x"))),
-                    ("c", "Rinomina", Some(Key("c"))),
-                    ("Esc / Invio", "Esci", Some(Key("escape"))),
+                    ("x", t("status.close"), Some(Key("x"))),
+                    ("c", t("status.rename"), Some(Key("c"))),
+                    ("Esc / Enter", t("status.exit"), Some(Key("escape"))),
                 ]),
                 CommandMode::Resize => controls.extend([
-                    ("", "RESIZE", None),
-                    ("", "Espandi", None),
+                    ("", t("status.mode.resize"), None),
+                    ("", t("status.grow"), None),
                     ("←", "", Some(Key("left"))),
                     ("↑", "", Some(Key("up"))),
                     ("↓", "", Some(Key("down"))),
                     ("→", "", Some(Key("right"))),
-                    ("", "Riduci", None),
+                    ("", t("status.shrink"), None),
                     ("h←", "", Some(Key("h"))),
                     ("j↓", "", Some(Key("j"))),
                     ("k↑", "", Some(Key("k"))),
                     ("l→", "", Some(Key("l"))),
-                    ("", "Font", None),
+                    ("", t("status.font"), None),
                     ("+", "", Some(Key("+"))),
                     ("-", "", Some(Key("-"))),
-                    ("Esc / Invio", "Esci", Some(Key("escape"))),
+                    ("Esc / Enter", t("status.exit"), Some(Key("escape"))),
                 ]),
             }
         }
@@ -3075,27 +3112,114 @@ impl Render for Root {
         if let Some(dialog) = &self.paste_dialog {
             let source = dialog.source.read(cx);
             let palette = terminal_palette(source.system_theme, &source.preferences);
-            let modal = div().id("paste-overlay").key_context("MokkaPaste").absolute().inset_0().flex().items_center().justify_center()
-                .on_action(cx.listener(|root, _: &Confirm, window, cx| root.confirm_paste(window, cx)))
-                .on_action(cx.listener(|root, _: &gpui_component::input::Escape, window, cx| root.close_paste_dialog(window, cx)))
+            let modal = div()
+                .id("paste-overlay")
+                .key_context("MokkaPaste")
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .on_action(
+                    cx.listener(|root, _: &Confirm, window, cx| root.confirm_paste(window, cx)),
+                )
+                .on_action(
+                    cx.listener(|root, _: &gpui_component::input::Escape, window, cx| {
+                        root.close_paste_dialog(window, cx)
+                    }),
+                )
                 .bg(gpui::rgba(0x00000099))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(div().id("paste-dialog").w(px(640.)).max_w(gpui::relative(0.9)).max_h(gpui::relative(0.85))
-                    .flex().flex_col().gap_3().p_5().rounded_lg().border_1().border_color(rgb(border))
-                    .bg(rgb(bar)).text_color(rgb(text))
-                    .child(div().text_size(px(18.)).child("Controlla il testo da incollare"))
-                    .child(div().text_size(px(12.)).text_color(rgb(muted))
-                        .child("Modifica il testo prima di inviarlo al pannello. I caratteri di controllo non testuali vengono rimossi."))
-                    .child(div().w_full().max_h(gpui::relative(0.55)).bg(rgb(palette.background)).border_1().border_color(rgb(border))
-                        .child(gpui_component::input::Input::new(&dialog.editor).appearance(false).h(px(220.))))
-                    .when_some(dialog.error.clone(), |d, error| d.child(div().text_size(px(12.)).text_color(rgb(0xd7786c)).child(error)))
-                    .child(div().flex().justify_between().items_center().gap_3()
-                        .child(div().text_size(px(11.)).text_color(rgb(muted)).child(if cfg!(target_os = "macos") { "Esc annulla · ⌘ Invio incolla" } else { "Esc annulla · Ctrl Invio incolla" }))
-                        .child(div().flex().gap_2()
-                            .child(div().id("paste-cancel").px_4().py_2().rounded_md().cursor_pointer().bg(rgb(selected))
-                                .child("Cancella").on_click(cx.listener(|root, _, window, cx| root.close_paste_dialog(window, cx))))
-                            .child(div().id("paste-confirm").px_4().py_2().rounded_md().cursor_pointer().bg(rgb(accent)).text_color(rgb(bg))
-                                .child("Incolla").on_click(cx.listener(|root, _, window, cx| root.confirm_paste(window, cx)))))));
+                .child(
+                    div()
+                        .id("paste-dialog")
+                        .w(px(640.))
+                        .max_w(gpui::relative(0.9))
+                        .max_h(gpui::relative(0.85))
+                        .flex()
+                        .flex_col()
+                        .gap_3()
+                        .p_5()
+                        .rounded_lg()
+                        .border_1()
+                        .border_color(rgb(border))
+                        .bg(rgb(bar))
+                        .text_color(rgb(text))
+                        .child(div().text_size(px(18.)).child(t("paste.title")))
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(rgb(muted))
+                                .child(t("paste.help")),
+                        )
+                        .child(
+                            div()
+                                .w_full()
+                                .max_h(gpui::relative(0.55))
+                                .bg(rgb(palette.background))
+                                .border_1()
+                                .border_color(rgb(border))
+                                .child(
+                                    gpui_component::input::Input::new(&dialog.editor)
+                                        .appearance(false)
+                                        .h(px(220.)),
+                                ),
+                        )
+                        .when_some(dialog.error.clone(), |d, error| {
+                            d.child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(0xd7786c))
+                                    .child(error),
+                            )
+                        })
+                        .child(
+                            div()
+                                .flex()
+                                .justify_between()
+                                .items_center()
+                                .gap_3()
+                                .child(div().text_size(px(11.)).text_color(rgb(muted)).child(
+                                    if cfg!(target_os = "macos") {
+                                        t("paste.hint.mac")
+                                    } else {
+                                        t("paste.hint.other")
+                                    },
+                                ))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .gap_2()
+                                        .child(
+                                            div()
+                                                .id("paste-cancel")
+                                                .px_4()
+                                                .py_2()
+                                                .rounded_md()
+                                                .cursor_pointer()
+                                                .bg(rgb(selected))
+                                                .child(t("paste.cancel"))
+                                                .on_click(cx.listener(|root, _, window, cx| {
+                                                    root.close_paste_dialog(window, cx)
+                                                })),
+                                        )
+                                        .child(
+                                            div()
+                                                .id("paste-confirm")
+                                                .px_4()
+                                                .py_2()
+                                                .rounded_md()
+                                                .cursor_pointer()
+                                                .bg(rgb(accent))
+                                                .text_color(rgb(bg))
+                                                .child(t("paste.confirm"))
+                                                .on_click(cx.listener(|root, _, window, cx| {
+                                                    root.confirm_paste(window, cx)
+                                                })),
+                                        ),
+                                ),
+                        ),
+                );
             root = root.child(modal);
         }
         root
@@ -3104,6 +3228,9 @@ impl Render for Root {
 fn main() -> anyhow::Result<()> {
     let path = mokkaterm_config::default_path()?;
     let preferences = Preferences::load(&path)?;
+    mokkaterm_i18n::set_locale(
+        mokkaterm_i18n::Locale::from_code(&preferences.appearance.language).unwrap_or_default(),
+    );
     let prepared = prepare_session(&preferences)?;
     let completions: Completions = Default::default();
     let completions_for_app = completions.clone();
@@ -3132,7 +3259,7 @@ fn main() -> anyhow::Result<()> {
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.set_menus(vec![gpui::Menu {
             name: "MokkaTerm".into(),
-            items: vec![gpui::MenuItem::action("Esci da MokkaTerm", Quit)],
+            items: vec![gpui::MenuItem::action(t("menu.quit"), Quit)],
         }]);
         if cfg!(target_os = "macos") {
             cx.bind_keys([gpui::KeyBinding::new("cmd-q", Quit, None)]);
@@ -3172,7 +3299,10 @@ fn main() -> anyhow::Result<()> {
                             }
                             Err(error) => (
                                 Vec::new(),
-                                Some(format!("Impossibile aprire la sessione: {error:#}")),
+                                Some(tr(
+                                    "error.open_session",
+                                    &[("error", &format!("{error:#}"))],
+                                )),
                             ),
                         };
                         if tabs.is_empty() {
@@ -4088,6 +4218,22 @@ mod tests {
             terminal_palette(Theme::Dark, &prefs),
             DARK_PALETTES[0].palette()
         );
+    }
+    #[test]
+    fn every_dynamic_translation_key_exists() {
+        // `t` asserts on a missing key in debug builds.
+        for spec in mokkaterm_config::shortcuts::ACTIONS {
+            assert!(!t(&format!("action.{}", spec.id)).is_empty());
+            assert!(!t(&format!("group.{}", spec.group)).is_empty());
+        }
+        for (id, _, _) in mokkaterm_config::shortcuts::FIXED {
+            assert!(!t(&format!("fixed.{id}")).is_empty());
+        }
+        for field in THEME_FIELDS {
+            assert!(!t(&format!("theme_field.{field}")).is_empty());
+            assert!(!t(&format!("theme_field.{field}.help")).is_empty());
+        }
+        assert_eq!(tr("pane.default_name", &[("number", "2")]), "Pane 2");
     }
     #[test]
     fn hsl_conversion_round_trips_and_handles_extremes() {

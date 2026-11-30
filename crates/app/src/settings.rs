@@ -46,7 +46,7 @@ pub(crate) struct SettingsState {
 
 impl SettingsState {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Root>) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Cerca una scorciatoia…"));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("shortcuts.search")));
         cx.observe(&search, |_, _, cx| cx.notify()).detach();
         Self {
             theme_editor: None,
@@ -246,7 +246,12 @@ impl Root {
                 let theme = resolved_theme(self.preferences.appearance.theme, window.appearance());
                 let variant = variant_of(theme);
                 let base = terminal_palette(theme, &self.preferences);
-                (None, variant, "Nuovo tema".to_owned(), base.fields())
+                (
+                    None,
+                    variant,
+                    t("editor.default_name").to_owned(),
+                    base.fields(),
+                )
             }
             EditorSource::Edit(id) => match self.preferences.themes.get(&id) {
                 Some(t) => (
@@ -265,7 +270,7 @@ impl Root {
                     Some(e) => (
                         None,
                         variant,
-                        format!("{} copia", e.name),
+                        tr("editor.copy_name", &[("name", &e.name)]),
                         e.palette.fields(),
                     ),
                     None => return,
@@ -274,7 +279,7 @@ impl Root {
         };
         let name_input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Nome del tema")
+                .placeholder(t("editor.name_placeholder"))
                 .default_value(name)
         });
         let hex: Vec<Entity<InputState>> = colors
@@ -390,10 +395,10 @@ impl Root {
             cx.notify();
         };
         if name.is_empty() {
-            return fail(self, "Dai un nome al tema.", cx);
+            return fail(self, t("editor.error.empty_name"), cx);
         }
         let Some(base_id) = theme_id(&name) else {
-            return fail(self, "Il nome deve contenere lettere o numeri.", cx);
+            return fail(self, t("editor.error.bad_name"), cx);
         };
         let original = editor.original.clone();
         let variant = editor.variant;
@@ -503,24 +508,29 @@ impl Root {
         }
         let mac = cfg!(target_os = "macos");
         let Some(chord) = bindings::chord_from_keystroke(key) else {
-            self.ui.message = Some("Questo tasto non può far parte di una scorciatoia.".into());
+            self.ui.message = Some(t("shortcuts.error.unsupported_key").into());
             cx.notify();
             return true;
         };
         if !chord.is_valid_binding() {
-            self.ui.message = Some(if mac {
-                "Usa almeno uno tra ⌘, ⌃ e ⌥, altrimenti la scorciatoia bloccherebbe la digitazione."
-            } else {
-                "Usa almeno uno tra Super, Ctrl e Alt, altrimenti la scorciatoia bloccherebbe la digitazione."
-            }.into());
+            self.ui.message = Some(
+                if mac {
+                    t("shortcuts.error.needs_modifier.mac")
+                } else {
+                    t("shortcuts.error.needs_modifier.other")
+                }
+                .into(),
+            );
             cx.notify();
             return true;
         }
         if let Some(other) = keymap::conflict(&self.preferences.shortcuts, mac, id, &chord) {
-            self.ui.message = Some(format!(
-                "{} è già usata da «{}». Cambia prima quella.",
-                chord.display(mac),
-                other.label
+            self.ui.message = Some(tr(
+                "shortcuts.error.conflict",
+                &[
+                    ("keys", &chord.display(mac)),
+                    ("action", t(&format!("action.{}", other.id))),
+                ],
             ));
             cx.notify();
             return true;
@@ -575,8 +585,16 @@ impl Root {
     ) -> AnyElement {
         let mut tabs = div().flex().items_center().gap_6();
         for (id, label, page) in [
-            ("settings-theme", "Tema", SettingsPage::Theme),
-            ("settings-shortcuts", "Scorciatoie", SettingsPage::Shortcuts),
+            (
+                "settings-theme",
+                t("settings.tab.theme"),
+                SettingsPage::Theme,
+            ),
+            (
+                "settings-shortcuts",
+                t("settings.tab.shortcuts"),
+                SettingsPage::Shortcuts,
+            ),
         ] {
             let active = self.settings_page == page;
             tabs = tabs.child(
@@ -611,12 +629,12 @@ impl Root {
             .flex()
             .flex_col()
             .gap_4()
-            .child(div().text_size(px(24.)).child("Impostazioni"))
+            .child(div().text_size(px(24.)).child(t("settings.title")))
             .child(
                 div()
                     .text_size(px(13.))
                     .text_color(rgb(c.muted))
-                    .child("Il tuo terminale, configurato come preferisci."),
+                    .child(t("settings.subtitle")),
             )
             .child(
                 div()
@@ -638,9 +656,9 @@ impl Root {
                 .text_size(px(12.))
                 .text_color(rgb(c.muted))
                 .child(if self.ui.theme_editor.is_some() {
-                    "Esc   Chiudi l'editor senza salvare"
+                    t("settings.footer.editor")
                 } else {
-                    "Esc   Torna al terminale"
+                    t("settings.footer.back")
                 }),
         );
         if let Some(error) = &self.error {
@@ -719,7 +737,7 @@ impl Root {
                             div()
                                 .text_size(px(10.))
                                 .text_color(rgb(c.accent))
-                                .child("tuo"),
+                                .child(t("theme.card.custom")),
                         )
                     }),
             )
@@ -737,17 +755,13 @@ impl Root {
         let mut page = div().flex().flex_col().gap_4();
         // Mode.
         page = page
-            .child(heading(
-                "Modalità",
-                "Sistema segue l’aspetto del dispositivo; altrimenti usa sempre il tema chiaro o scuro scelto qui sotto.",
-                c,
-            ))
+            .child(heading(t("theme.mode.title"), t("theme.mode.help"), c))
             .child({
                 let mut modes = div().flex().flex_wrap().gap_2();
                 for (id, label, mode) in [
-                    ("mode-system", "Sistema", Theme::System),
-                    ("mode-light", "Chiaro", Theme::Light),
-                    ("mode-dark", "Scuro", Theme::Dark),
+                    ("mode-system", t("theme.mode.system"), Theme::System),
+                    ("mode-light", t("theme.mode.light"), Theme::Light),
+                    ("mode-dark", t("theme.mode.dark"), Theme::Dark),
                 ] {
                     let active = self.preferences.appearance.theme == mode;
                     modes = modes.child(
@@ -772,13 +786,13 @@ impl Root {
         // Preferred light and dark themes.
         for (title, help, variant) in [
             (
-                "Tema chiaro preferito",
-                "Usato in modalità chiara, o con Sistema quando il dispositivo è chiaro.",
+                t("theme.light.title"),
+                t("theme.light.help"),
                 ThemeVariant::Light,
             ),
             (
-                "Tema scuro preferito",
-                "Usato in modalità scura, o con Sistema quando il dispositivo è scuro.",
+                t("theme.dark.title"),
+                t("theme.dark.help"),
                 ThemeVariant::Dark,
             ),
         ] {
@@ -793,25 +807,19 @@ impl Root {
         // Opacity.
         page = page
             .child(heading(
-                "Opacità dello sfondo",
-                "Regola la visibilità di ciò che si trova dietro il terminale.",
+                t("theme.opacity.title"),
+                t("theme.opacity.help"),
                 c,
             ))
             .child(self.render_opacity(c, cx));
         // Theme editor entry points.
         page = page
-            .child(heading(
-                "Editor dei temi",
-                "Crea un tema da zero o parti da uno esistente: i temi predefiniti si duplicano, i tuoi si modificano.",
-                c,
-            ))
-            .child(
-                div().flex().child(
-                    button("theme-new", "Nuovo tema", true, c).on_click(cx.listener(
-                        |root, _, window, cx| root.open_theme_editor(EditorSource::New, window, cx),
-                    )),
-                ),
-            );
+            .child(heading(t("theme.editor.title"), t("theme.editor.help"), c))
+            .child(div().flex().child(
+                button("theme-new", t("theme.editor.new"), true, c).on_click(cx.listener(
+                    |root, _, window, cx| root.open_theme_editor(EditorSource::New, window, cx),
+                )),
+            ));
         for variant in [ThemeVariant::Light, ThemeVariant::Dark] {
             for entry in theme_entries(&self.preferences, variant) {
                 page = page.child(self.theme_row(variant, &entry, c, cx));
@@ -822,7 +830,7 @@ impl Root {
                 .pt_2()
                 .text_size(px(12.))
                 .text_color(rgb(c.muted))
-                .child("Le scelte vengono salvate automaticamente nel file di configurazione."),
+                .child(t("theme.saved_note")),
         )
     }
 
@@ -851,30 +859,36 @@ impl Root {
             swatches = swatches.child(div().w(px(18.)).h(px(24.)).bg(rgb(color)));
         }
         let mut actions = div().flex().gap_2().child(
-            small_button(SharedString::from(format!("dup-{key}")), "Duplica", c).on_click(
-                cx.listener(move |root, _, window, cx| {
-                    root.open_theme_editor(
-                        EditorSource::Duplicate(variant, id_dup.clone()),
-                        window,
-                        cx,
-                    )
-                }),
-            ),
+            small_button(
+                SharedString::from(format!("dup-{key}")),
+                t("theme.row.duplicate"),
+                c,
+            )
+            .on_click(cx.listener(move |root, _, window, cx| {
+                root.open_theme_editor(EditorSource::Duplicate(variant, id_dup.clone()), window, cx)
+            })),
         );
         if !entry.builtin {
             actions = actions
                 .child(
-                    small_button(SharedString::from(format!("edit-{key}")), "Modifica", c)
-                        .on_click(cx.listener(move |root, _, window, cx| {
-                            root.open_theme_editor(EditorSource::Edit(id_edit.clone()), window, cx)
-                        })),
+                    small_button(
+                        SharedString::from(format!("edit-{key}")),
+                        t("theme.row.edit"),
+                        c,
+                    )
+                    .on_click(cx.listener(move |root, _, window, cx| {
+                        root.open_theme_editor(EditorSource::Edit(id_edit.clone()), window, cx)
+                    })),
                 )
                 .child(
-                    small_button(SharedString::from(format!("del-{key}")), "Elimina", c).on_click(
-                        cx.listener(move |root, _, window, cx| {
-                            root.delete_theme(&id_del, window, cx)
-                        }),
-                    ),
+                    small_button(
+                        SharedString::from(format!("del-{key}")),
+                        t("theme.row.delete"),
+                        c,
+                    )
+                    .on_click(cx.listener(move |root, _, window, cx| {
+                        root.delete_theme(&id_del, window, cx)
+                    })),
                 );
         }
         div()
@@ -894,14 +908,14 @@ impl Root {
                     .child(format!(
                         "{} · {}",
                         if variant == ThemeVariant::Light {
-                            "chiaro"
+                            t("theme.row.light")
                         } else {
-                            "scuro"
+                            t("theme.row.dark")
                         },
                         if entry.builtin {
-                            "predefinito"
+                            t("theme.row.builtin")
                         } else {
-                            "personalizzato"
+                            t("theme.row.custom")
                         }
                     )),
             )
@@ -1109,7 +1123,9 @@ impl Root {
         let is_new = editor.original.is_none();
 
         let mut rows = div().flex().flex_col().flex_1().min_w(px(380.));
-        for (index, (label, help)) in THEME_FIELDS.iter().enumerate() {
+        for (index, field) in THEME_FIELDS.iter().enumerate() {
+            let label = t(&format!("theme_field.{field}"));
+            let help = t(&format!("theme_field.{field}.help"));
             let is_open = open == Some(index);
             let swatch = div()
                 .id(("color-swatch", index))
@@ -1149,12 +1165,12 @@ impl Root {
                                 .flex_1()
                                 .flex()
                                 .flex_col()
-                                .child(div().text_size(px(13.)).child(*label))
+                                .child(div().text_size(px(13.)).child(label))
                                 .child(
                                     div()
                                         .text_size(px(11.))
                                         .text_color(rgb(c.muted))
-                                        .child(*help),
+                                        .child(help),
                                 ),
                         )
                         .child(div().w(px(112.)).child(Input::new(&hex_inputs[index]))),
@@ -1165,9 +1181,23 @@ impl Root {
                         .flex()
                         .flex_col()
                         .pl(px(52.))
-                        .child(self.channel_slider(index, 0, "Tonalità", hsl[index], c, cx))
-                        .child(self.channel_slider(index, 1, "Saturazione", hsl[index], c, cx))
-                        .child(self.channel_slider(index, 2, "Luminosità", hsl[index], c, cx)),
+                        .child(self.channel_slider(index, 0, t("editor.hue"), hsl[index], c, cx))
+                        .child(self.channel_slider(
+                            index,
+                            1,
+                            t("editor.saturation"),
+                            hsl[index],
+                            c,
+                            cx,
+                        ))
+                        .child(self.channel_slider(
+                            index,
+                            2,
+                            t("editor.lightness"),
+                            hsl[index],
+                            c,
+                            cx,
+                        )),
                 );
             }
             rows = rows.child(row);
@@ -1228,13 +1258,13 @@ impl Root {
                     .child(
                         div()
                             .text_color(rgb(preview.muted))
-                            .child("# testo secondario"),
+                            .child(t("editor.sample.secondary")),
                     )
                     .child(
                         div()
                             .bg(rgb(preview.selected))
                             .text_color(rgb(preview.foreground))
-                            .child("riga selezionata"),
+                            .child(t("editor.sample.selected")),
                     )
                     .child(
                         div()
@@ -1256,13 +1286,17 @@ impl Root {
                     .bg(rgb(preview.bar))
                     .text_size(px(10.))
                     .child(div().text_color(rgb(preview.accent)).child("⌥ T"))
-                    .child(div().text_color(rgb(preview.foreground)).child("Tab")),
+                    .child(
+                        div()
+                            .text_color(rgb(preview.foreground))
+                            .child(t("status.tab")),
+                    ),
             );
 
         let mut variant_buttons = div().flex().gap_2();
         for (id, label, value) in [
-            ("variant-dark", "Scuro", ThemeVariant::Dark),
-            ("variant-light", "Chiaro", ThemeVariant::Light),
+            ("variant-dark", t("theme.mode.dark"), ThemeVariant::Dark),
+            ("variant-light", t("theme.mode.light"), ThemeVariant::Light),
         ] {
             let active = variant == value;
             variant_buttons = variant_buttons.child(
@@ -1295,13 +1329,13 @@ impl Root {
                     .flex()
                     .items_center()
                     .gap_3()
-                    .child(small_button("editor-back", "← Temi", c).on_click(
+                    .child(small_button("editor-back", t("editor.back"), c).on_click(
                         cx.listener(|root, _, window, cx| root.close_theme_editor(window, cx)),
                     ))
                     .child(div().text_size(px(18.)).child(if is_new {
-                        "Nuovo tema"
+                        t("editor.title.new")
                     } else {
-                        "Modifica tema"
+                        t("editor.title.edit")
                     })),
             )
             .child(
@@ -1319,7 +1353,7 @@ impl Root {
                                 div()
                                     .text_size(px(12.))
                                     .text_color(rgb(c.muted))
-                                    .child("Nome"),
+                                    .child(t("editor.name")),
                             )
                             .child(div().w(px(260.)).child(Input::new(&name_input))),
                     )
@@ -1332,7 +1366,7 @@ impl Root {
                                 div()
                                     .text_size(px(12.))
                                     .text_color(rgb(c.muted))
-                                    .child("Famiglia"),
+                                    .child(t("editor.family")),
                             )
                             .child(variant_buttons),
                     ),
@@ -1347,7 +1381,7 @@ impl Root {
                             div()
                                 .text_size(px(12.))
                                 .text_color(rgb(c.muted))
-                                .child("Anteprima"),
+                                .child(t("editor.preview")),
                         )
                         .child(sample),
                 ),
@@ -1359,12 +1393,14 @@ impl Root {
                 div()
                     .flex()
                     .gap_2()
-                    .child(button("editor-save", "Salva e usa", true, c).on_click(
+                    .child(button("editor-save", t("editor.save"), true, c).on_click(
                         cx.listener(|root, _, window, cx| root.save_theme_editor(window, cx)),
                     ))
-                    .child(button("editor-cancel", "Annulla", false, c).on_click(
-                        cx.listener(|root, _, window, cx| root.close_theme_editor(window, cx)),
-                    )),
+                    .child(
+                        button("editor-cancel", t("editor.cancel"), false, c).on_click(
+                            cx.listener(|root, _, window, cx| root.close_theme_editor(window, cx)),
+                        ),
+                    ),
             )
     }
 
@@ -1377,11 +1413,7 @@ impl Root {
 
         let mut page = div().flex().flex_col().gap_3();
         page = page
-            .child(heading(
-                "Scorciatoie da tastiera",
-                "Clicca una combinazione e premi i nuovi tasti per cambiarla. Esc annulla.",
-                c,
-            ))
+            .child(heading(t("shortcuts.title"), t("shortcuts.help"), c))
             .child(
                 div()
                     .flex()
@@ -1393,7 +1425,7 @@ impl Root {
                             .child(Input::new(&self.ui.search).cleanable(true)),
                     )
                     .child(
-                        small_button("shortcuts-reset-all", "Ripristina tutte", c).on_click(
+                        small_button("shortcuts-reset-all", t("shortcuts.reset_all"), c).on_click(
                             cx.listener(|root, _, window, cx| root.reset_all_shortcuts(window, cx)),
                         ),
                     ),
@@ -1428,8 +1460,13 @@ impl Root {
                     .map(|chord| chord.display(mac))
                     .collect::<Vec<_>>()
                     .join("   ·   ");
-                let haystack =
-                    format!("{} {} {} {}", spec.label, spec.group, display, spec.id).to_lowercase();
+                let label = t(&format!("action.{}", spec.id));
+                let haystack = format!(
+                    "{label} {} {display} {}",
+                    t(&format!("group.{}", spec.group)),
+                    spec.id
+                )
+                .to_lowercase();
                 if !query.is_empty() && !haystack.contains(&query) {
                     continue;
                 }
@@ -1452,7 +1489,7 @@ impl Root {
                     .border_color(rgb(if capturing { c.accent } else { c.border }))
                     .text_color(rgb(if capturing { c.accent } else { c.text }))
                     .child(if capturing {
-                        "Premi i nuovi tasti…".to_owned()
+                        t("shortcuts.capturing").to_owned()
                     } else {
                         display
                     })
@@ -1466,7 +1503,7 @@ impl Root {
                     .py_2()
                     .border_b_1()
                     .border_color(rgb(c.border))
-                    .child(div().flex_1().child(spec.label))
+                    .child(div().flex_1().child(label))
                     .child(pill);
                 row = row.child(
                     div()
@@ -1477,7 +1514,7 @@ impl Root {
                             slot.child(
                                 small_button(
                                     SharedString::from(format!("shortcut-reset-{id}")),
-                                    "Ripristina",
+                                    t("shortcuts.reset"),
                                     c,
                                 )
                                 .on_click(cx.listener(
@@ -1491,16 +1528,22 @@ impl Root {
             if count > 0 {
                 shown += count;
                 page = page
-                    .child(div().pt_3().text_size(px(15.)).child(group))
+                    .child(
+                        div()
+                            .pt_3()
+                            .text_size(px(15.))
+                            .child(t(&format!("group.{group}"))),
+                    )
                     .child(list);
             }
         }
         // Fixed shortcuts, for reference.
         let mut fixed = div().flex().flex_col();
         let mut fixed_count = 0;
-        for (label, mac_keys, other_keys) in keymap::FIXED {
+        for (id, mac_keys, other_keys) in keymap::FIXED {
             let keys = if mac { *mac_keys } else { *other_keys };
-            let haystack = format!("{label} {keys} fisse").to_lowercase();
+            let label = t(&format!("fixed.{id}"));
+            let haystack = format!("{label} {keys} {}", t("shortcuts.fixed.title")).to_lowercase();
             if !query.is_empty() && !haystack.contains(&query) {
                 continue;
             }
@@ -1513,7 +1556,7 @@ impl Root {
                     .py_2()
                     .border_b_1()
                     .border_color(rgb(c.border))
-                    .child(div().flex_1().text_color(rgb(c.muted)).child(*label))
+                    .child(div().flex_1().text_color(rgb(c.muted)).child(label))
                     .child(
                         div()
                             .min_w(px(150.))
@@ -1530,21 +1573,27 @@ impl Root {
         }
         if fixed_count > 0 {
             shown += fixed_count;
-            page =
-                page.child(div().pt_3().text_size(px(15.)).child("Fisse"))
-                    .child(
-                        div().text_size(px(12.)).text_color(rgb(c.muted)).child(
-                            "Non modificabili: fanno parte del comportamento del terminale.",
-                        ),
-                    )
-                    .child(fixed);
+            page = page
+                .child(
+                    div()
+                        .pt_3()
+                        .text_size(px(15.))
+                        .child(t("shortcuts.fixed.title")),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(c.muted))
+                        .child(t("shortcuts.fixed.help")),
+                )
+                .child(fixed);
         }
         if shown == 0 {
             page = page.child(
                 div()
                     .py_4()
                     .text_color(rgb(c.muted))
-                    .child("Nessuna scorciatoia corrisponde alla ricerca."),
+                    .child(t("shortcuts.empty")),
             );
         }
         page

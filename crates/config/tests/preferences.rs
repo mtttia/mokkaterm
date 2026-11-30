@@ -239,3 +239,10 @@ fn shortcut_overrides_round_trip_through_the_file() -> anyhow::Result<()> {
     assert_eq!(Preferences::load(&path)?, prefs);
     Ok(())
 }
+
+#[test]
+fn interface_language_defaults_to_english_and_rejects_unsupported_codes() {
+    assert_eq!(Preferences::default().appearance.language, "en");
+    assert!(Preferences::parse("[appearance]\nlanguage = 'en'\n").is_ok());
+    assert!(Preferences::parse("[appearance]\nlanguage = 'it'\n").is_err());
+}
