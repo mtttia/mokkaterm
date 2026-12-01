@@ -47,7 +47,7 @@ Colori: espresso `#2B1A12`, faccetta `#4A2F22`, crema `#E39B45`. Il logo non è 
 - Avvio della shell predefinita come login shell o di un programma e profilo configurati esplicitamente. MokkaTerm rispetta gli argomenti, la directory e le variabili d'ambiente configurate e non modifica i file della shell.
 - Emulazione basata su `alacritty_terminal`: griglia a celle, sequenze ANSI/VT, colori a 16 e 256 colori e true color, cursore, wrapping, alternate screen e storico configurabile fino a 10.000 righe.
 - Supporto a testo UTF-8, caratteri combinanti e caratteri larghi; selezione automatica di un Nerd Font monospace installato, con fallback al font di sistema e famiglia configurabile.
-- Selezione del testo con il mouse, copia, scorrimento dello storico e supporto ai principali eventi del mouse richiesti dalle applicazioni terminali. Con il mouse reporting attivo, la rotella viene inviata all’applicazione; tieni premuto `Shift` per selezionare il testo o scorrere lo storico del terminale. Nella schermata alternativa, quando è attivo alternate scroll, la rotella invia le frecce su e giù.
+- Selezione del testo con il mouse: clic e trascinamento selezionano i caratteri, **doppio clic** una parola (trascinando si estende parola per parola), **triplo clic** una riga intera (copiata senza l'a capo finale, così incollarla non esegue il comando). Copia con `Cmd-C` (`Ctrl-Shift-C` su Linux), scorrimento dello storico e supporto ai principali eventi del mouse richiesti dalle applicazioni terminali. Con il mouse reporting attivo, la rotella viene inviata all’applicazione; tieni premuto `Shift` per selezionare il testo o scorrere lo storico del terminale. Nella schermata alternativa, quando è attivo alternate scroll, la rotella invia le frecce su e giù.
 - Risposte del terminale a richieste di posizione del cursore, colori e dimensioni dell'area di testo; modalità application cursor, focus reporting e bracketed paste quando richieste dall'applicazione in esecuzione.
 - Su macOS il segnale terminale **BEL** richiede attenzione tramite l'icona nel Dock quando l'app è inattiva. Puoi provarlo con `printf '\a'`. Per ricevere il segnale alla fine di un'attività, il programma deve effettivamente inviare BEL: una notifica esterna, ad esempio quella configurata da Codex, non viene intercettata automaticamente.
 
@@ -78,7 +78,7 @@ Ogni incolla nel terminale apre una finestra con un campo di testo multilinea mo
 
 Prima dell'invio vengono rimossi i caratteri di controllo non testuali. Il testo oltre **65.536 byte** viene rifiutato; anche il testo multilinea viene rifiutato se l'applicazione nel pannello non ha abilitato bracketed paste. Il messaggio nella finestra indica il motivo del rifiuto. La modalità bracketed paste aggiunge i delimitatori previsti dal protocollo.
 
-OSC 52 è disabilitato. Le sequenze OSC oltre 4.096 byte vengono scartate fino al terminatore, per limitare la memoria usata dal parser.
+OSC 52 è abilitato solo in scrittura: un programma (per esempio Claude Code, che copia così la propria selezione) può scrivere negli appunti di sistema, ma solo dal pannello in uso, fino a 1 MiB e senza poterli leggere; l'incolla passa comunque dalla conferma. Le sequenze OSC oltre 4.096 byte (512 KiB per OSC 52) vengono scartate fino al terminatore, per limitare la memoria usata dal parser.
 
 ### Stato e funzionalità future
 

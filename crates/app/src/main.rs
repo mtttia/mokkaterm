@@ -11,7 +11,7 @@ use gpui::{
 };
 use mokkaterm_config::{Preferences, Theme, ThemeVariant};
 use mokkaterm_pty::threaded::{Output, Session};
-use mokkaterm_terminal::{Size, Terminal};
+use mokkaterm_terminal::{SelectionKind, Size, Terminal};
 use mokkaterm_workspace::{Axis, Direction, Layout, PaneId, SessionDescriptor, SessionId};
 use portable_pty::{CommandBuilder, PtySize};
 
@@ -362,6 +362,9 @@ struct PaneBounds {
     height: f32,
 }
 
+/// Largest clipboard write accepted from a program through OSC 52.
+const MAX_CLIPBOARD_BYTES: usize = 1 << 20;
+
 struct View {
     terminal: Terminal,
     session: Session,
@@ -498,10 +501,12 @@ impl View {
         }
         self.selecting = true;
         self.selection_position = Some(event.position);
-        if event.modifiers.shift && self.terminal.has_selection() {
+        // Single click: characters; double: words; triple: lines. Dragging keeps the unit.
+        let kind = SelectionKind::from_click_count(event.click_count);
+        if event.modifiers.shift && kind == SelectionKind::Simple && self.terminal.has_selection() {
             self.terminal.update_selection(point);
         } else {
-            self.terminal.start_selection(point);
+            self.terminal.start_selection_with(point, kind);
         }
         cx.notify();
     }
@@ -642,6 +647,7 @@ impl View {
                     match e {
                         Event::Bell => request_bell_attention(),
                         Event::PtyWrite(s) => self.write(s.into_bytes()),
+                        Event::ClipboardStore(kind, text) => self.store_clipboard(kind, text, cx),
                         Event::ColorRequest(index, format) => {
                             if let Some(rgb) = self.query_color(index) {
                                 self.write(format(rgb).into_bytes());
@@ -674,6 +680,23 @@ impl View {
             Output::Terminated => cx.emit(SessionTerminated),
         };
         cx.notify();
+    }
+    /// OSC 52 write request (e.g. Claude Code copying its selection). Only the
+    /// system clipboard is written, only for the pane in use, and the text is
+    /// bounded; pasting it still goes through the paste confirmation.
+    fn store_clipboard(
+        &mut self,
+        kind: alacritty_terminal::term::ClipboardType,
+        text: String,
+        cx: &mut Context<Self>,
+    ) {
+        if kind == alacritty_terminal::term::ClipboardType::Clipboard
+            && self.view_active
+            && !text.is_empty()
+            && text.len() <= MAX_CLIPBOARD_BYTES
+        {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
     }
     fn query_color(&self, index: usize) -> Option<alacritty_terminal::vte::ansi::Rgb> {
         use alacritty_terminal::vte::ansi::Rgb;

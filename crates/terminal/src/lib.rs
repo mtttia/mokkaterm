@@ -35,6 +35,35 @@ impl EventListener for Events {
     }
 }
 
+/// How a selection grows while the pointer moves, as in other terminals:
+/// a single click selects characters, a double click whole words and a
+/// triple click whole lines.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SelectionKind {
+    #[default]
+    Simple,
+    Word,
+    Line,
+}
+impl SelectionKind {
+    /// Kind started by the n-th click of a multi-click sequence (1 = single).
+    pub fn from_click_count(count: usize) -> Self {
+        match count {
+            0 | 1 => Self::Simple,
+            2 => Self::Word,
+            _ => Self::Line,
+        }
+    }
+    fn selection_type(self) -> alacritty_terminal::selection::SelectionType {
+        use alacritty_terminal::selection::SelectionType;
+        match self {
+            Self::Simple => SelectionType::Simple,
+            Self::Word => SelectionType::Semantic,
+            Self::Line => SelectionType::Lines,
+        }
+    }
+}
+
 /// Parser and grid are kept together on one thread; PTY events are returned to the caller.
 pub struct Terminal {
     term: Term<Events>,
@@ -42,6 +71,7 @@ pub struct Terminal {
     events: Events,
     osc_guard: OscGuard,
     selection_anchor: Option<alacritty_terminal::index::Point>,
+    selection_kind: SelectionKind,
 }
 
 impl Terminal {
@@ -58,7 +88,9 @@ impl Terminal {
             term: Term::new(
                 Config {
                     scrolling_history: scrollback,
-                    osc52: Osc52::Disabled,
+                    // Programs may write to the clipboard (Claude Code copies its own
+                    // selection this way); reading it back stays disabled.
+                    osc52: Osc52::OnlyCopy,
                     ..Config::default()
                 },
                 &size,
@@ -68,6 +100,7 @@ impl Terminal {
             events,
             osc_guard: OscGuard::default(),
             selection_anchor: None,
+            selection_kind: SelectionKind::Simple,
         })
     }
 
@@ -125,19 +158,24 @@ impl Terminal {
     }
 
     pub fn start_selection(&mut self, point: alacritty_terminal::index::Point) {
-        use alacritty_terminal::{
-            index::Side,
-            selection::{Selection, SelectionType},
-        };
+        self.start_selection_with(point, SelectionKind::Simple);
+    }
+
+    /// Start a selection at `point`; later `update_selection` calls extend it
+    /// by characters, words or lines according to `kind`.
+    pub fn start_selection_with(
+        &mut self,
+        point: alacritty_terminal::index::Point,
+        kind: SelectionKind,
+    ) {
+        use alacritty_terminal::{index::Side, selection::Selection};
         self.selection_anchor = Some(point);
-        self.term.selection = Some(Selection::new(SelectionType::Simple, point, Side::Left));
+        self.selection_kind = kind;
+        self.term.selection = Some(Selection::new(kind.selection_type(), point, Side::Left));
     }
 
     pub fn update_selection(&mut self, point: alacritty_terminal::index::Point) {
-        use alacritty_terminal::{
-            index::Side,
-            selection::{Selection, SelectionType},
-        };
+        use alacritty_terminal::{index::Side, selection::Selection};
         let anchor = self.selection_anchor.or_else(|| {
             self.term
                 .selection
@@ -152,14 +190,20 @@ impl Terminal {
             } else {
                 (Side::Left, Side::Right)
             };
-            let mut selection = Selection::new(SelectionType::Simple, anchor, anchor_side);
+            let mut selection =
+                Selection::new(self.selection_kind.selection_type(), anchor, anchor_side);
             selection.update(point, end_side);
             self.term.selection = Some(selection);
         }
     }
 
     pub fn selected_text(&self) -> Option<String> {
-        self.term.selection_to_string()
+        let mut text = self.term.selection_to_string()?;
+        // A line selection ends with a newline; copying it must not run a pasted command.
+        if self.selection_kind == SelectionKind::Line && text.ends_with('\n') {
+            text.pop();
+        }
+        Some(text)
     }
 
     pub fn term(&self) -> &Term<impl EventListener + Clone> {
@@ -174,6 +218,8 @@ fn valid_size(size: Size) -> bool {
 /// Bound OSC sequences before feeding vte's std-backed, unbounded OSC buffer.
 /// Oversized OSC payloads reset the parser and are discarded through their terminator.
 const MAX_OSC_BYTES: usize = 4096;
+/// Clipboard writes (`OSC 52;c;<base64>`) carry whole selections, so they get a larger bound.
+const MAX_OSC52_BYTES: usize = 512 * 1024;
 #[derive(Default)]
 struct OscGuard {
     state: OscState,
@@ -191,10 +237,23 @@ enum OscState {
     Osc {
         length: usize,
         escaped: bool,
+        /// First bytes of the payload, to recognise `52;`.
+        head: [u8; 3],
+        limit: usize,
     },
     Discard {
         escaped: bool,
     },
+}
+impl OscState {
+    fn osc() -> Self {
+        Self::Osc {
+            length: 0,
+            escaped: false,
+            head: [0; 3],
+            limit: MAX_OSC_BYTES,
+        }
+    }
 }
 impl OscGuard {
     fn filter(&mut self, input: &[u8]) -> Vec<OscStep> {
@@ -213,29 +272,28 @@ impl OscGuard {
                 OscState::Escape => {
                     output.push(byte);
                     match byte {
-                        b']' => OscState::Osc {
-                            length: 0,
-                            escaped: false,
-                        },
+                        b']' => OscState::osc(),
                         0x1b => OscState::Escape,
                         _ => OscState::Normal,
                     }
                 }
-                OscState::Osc { length, escaped } => {
+                OscState::Osc {
+                    length,
+                    escaped,
+                    head,
+                    limit,
+                } => {
                     if byte == 0x18 || byte == 0x1a || byte == 0x07 || (escaped && byte == b'\\') {
                         output.push(byte);
                         OscState::Normal
                     } else if escaped {
                         output.push(byte);
                         match byte {
-                            b']' => OscState::Osc {
-                                length: 0,
-                                escaped: false,
-                            },
+                            b']' => OscState::osc(),
                             0x1b => OscState::Escape,
                             _ => OscState::Normal,
                         }
-                    } else if length >= MAX_OSC_BYTES {
+                    } else if length >= limit {
                         if !output.is_empty() {
                             steps.push(OscStep::Bytes(std::mem::take(&mut output)));
                         }
@@ -245,9 +303,20 @@ impl OscGuard {
                         }
                     } else {
                         output.push(byte);
+                        let mut head = head;
+                        if length < head.len() {
+                            head[length] = byte;
+                        }
+                        let limit = if length + 1 == head.len() && head == *b"52;" {
+                            MAX_OSC52_BYTES
+                        } else {
+                            limit
+                        };
                         OscState::Osc {
                             length: length + 1,
                             escaped: byte == 0x1b,
+                            head,
+                            limit,
                         }
                     }
                 }

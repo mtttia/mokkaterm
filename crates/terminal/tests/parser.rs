@@ -87,17 +87,79 @@ fn alternate_screen_preserves_primary_screen() {
 }
 
 #[test]
-fn osc52_requests_are_disabled_by_default() {
+fn osc52_allows_clipboard_writes_but_never_reads() {
+    use alacritty_terminal::term::ClipboardType;
     let mut terminal = Terminal::new(Size {
         columns: 20,
         lines: 4,
     })
     .unwrap();
-    let events = terminal.advance(b"\x1b]52;c;c2VjcmV0\x07\x1b]52;c;?\x07");
+    // "secret" is written; the query and the selection ("p") clipboard are not honoured.
+    let events = terminal.advance(b"\x1b]52;c;c2VjcmV0\x07\x1b]52;c;?\x07\x1b]52;p;b3RoZXI=\x07");
+    let stored: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            Event::ClipboardStore(kind, text) => Some((*kind, text.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(stored[0], (ClipboardType::Clipboard, "secret"));
     assert!(
         !events
             .iter()
-            .any(|event| matches!(event, Event::ClipboardStore(..) | Event::ClipboardLoad(..)))
+            .any(|event| matches!(event, Event::ClipboardLoad(..)))
+    );
+}
+
+#[test]
+fn large_osc52_copy_is_delivered_across_chunks_but_other_osc_stay_bounded() {
+    fn base64(data: &[u8]) -> String {
+        const TABLE: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::new();
+        for chunk in data.chunks(3) {
+            let n = chunk
+                .iter()
+                .enumerate()
+                .fold(0u32, |n, (i, b)| n | (u32::from(*b) << (16 - 8 * i)));
+            for i in 0..4 {
+                if i <= chunk.len() {
+                    out.push(TABLE[(n >> (18 - 6 * i) & 63) as usize] as char);
+                } else {
+                    out.push('=');
+                }
+            }
+        }
+        out
+    }
+    let mut terminal = Terminal::new(Size {
+        columns: 20,
+        lines: 4,
+    })
+    .unwrap();
+    let text = "word ".repeat(10_000);
+    let payload = base64(text.as_bytes());
+    assert!(payload.len() > 4096);
+    let mut sequence = format!("\x1b]52;c;{payload}\x07").into_bytes();
+    let mut events = Vec::new();
+    while !sequence.is_empty() {
+        let rest = sequence.split_off(sequence.len().min(1000));
+        events.extend(terminal.advance(&sequence));
+        sequence = rest;
+    }
+    assert!(events.iter().any(|event| matches!(
+        event,
+        Event::ClipboardStore(_, stored) if *stored == text
+    )));
+    // Beyond the OSC 52 bound the payload is dropped and the parser recovers.
+    terminal.advance(b"\x1b]52;c;");
+    for _ in 0..600 {
+        terminal.advance(&[b'A'; 1024]);
+    }
+    terminal.advance(b"\x07ok");
+    assert_eq!(
+        terminal.term().grid()[Point::new(Line(0), Column(0))].c,
+        'o'
     );
 }
 
@@ -323,4 +385,55 @@ fn bell_is_reported_to_the_caller() {
             .iter()
             .any(|event| matches!(event, Event::Bell))
     );
+}
+
+#[test]
+fn double_click_selects_a_word_and_dragging_extends_by_words() {
+    use mokkaterm_terminal::SelectionKind;
+    let mut terminal = Terminal::new(Size {
+        columns: 40,
+        lines: 3,
+    })
+    .unwrap();
+    terminal.advance(b"alpha beta/gamma (delta) tail");
+    terminal.start_selection_with(Point::new(Line(0), Column(7)), SelectionKind::Word);
+    assert_eq!(terminal.selected_text().as_deref(), Some("beta/gamma"));
+    // Dragging forward keeps whole words.
+    terminal.update_selection(Point::new(Line(0), Column(19)));
+    assert_eq!(
+        terminal.selected_text().as_deref(),
+        Some("beta/gamma (delta")
+    );
+    // ... and backwards too, the anchor word stays selected.
+    terminal.update_selection(Point::new(Line(0), Column(1)));
+    assert_eq!(
+        terminal.selected_text().as_deref(),
+        Some("alpha beta/gamma")
+    );
+    // A single click afterwards goes back to character selection.
+    terminal.start_selection_with(Point::new(Line(0), Column(1)), SelectionKind::Simple);
+    terminal.update_selection(Point::new(Line(0), Column(3)));
+    assert_eq!(terminal.selected_text().as_deref(), Some("lph"));
+}
+
+#[test]
+fn triple_click_selects_the_line_without_the_trailing_newline() {
+    use mokkaterm_terminal::SelectionKind;
+    let mut terminal = Terminal::new(Size {
+        columns: 40,
+        lines: 4,
+    })
+    .unwrap();
+    terminal.advance(b"first line\r\nsecond line\r\nthird");
+    terminal.start_selection_with(Point::new(Line(1), Column(3)), SelectionKind::Line);
+    assert_eq!(terminal.selected_text().as_deref(), Some("second line"));
+    terminal.update_selection(Point::new(Line(2), Column(1)));
+    assert_eq!(
+        terminal.selected_text().as_deref(),
+        Some("second line\nthird")
+    );
+    assert_eq!(SelectionKind::from_click_count(1), SelectionKind::Simple);
+    assert_eq!(SelectionKind::from_click_count(2), SelectionKind::Word);
+    assert_eq!(SelectionKind::from_click_count(3), SelectionKind::Line);
+    assert_eq!(SelectionKind::from_click_count(7), SelectionKind::Line);
 }
