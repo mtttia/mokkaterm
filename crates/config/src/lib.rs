@@ -35,6 +35,27 @@ pub struct Preferences {
     pub themes: std::collections::BTreeMap<String, CustomTheme>,
     /// Shortcut overrides: action id → chord such as `cmd+shift+t`.
     pub shortcuts: std::collections::BTreeMap<String, String>,
+    /// Only written to the file when it differs from the default, so files
+    /// saved by this version stay readable by older ones.
+    #[serde(skip_serializing_if = "Updates::is_default")]
+    pub updates: Updates,
+}
+/// Update checks.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct Updates {
+    /// Look for a newer release at startup and once a day.
+    pub check: bool,
+}
+impl Default for Updates {
+    fn default() -> Self {
+        Self { check: true }
+    }
+}
+impl Updates {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 /// Whether a custom theme belongs to the dark or the light family.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -161,6 +182,7 @@ impl Default for Preferences {
             profiles: Default::default(),
             themes: Default::default(),
             shortcuts: Default::default(),
+            updates: Updates::default(),
         }
     }
 }

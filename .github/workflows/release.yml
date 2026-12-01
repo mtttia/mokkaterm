@@ -1,8 +1,15 @@
 name: Release
 
-# Every push to main builds the app and publishes a new pre-release.
-# The version is MAJOR.MINOR from crates/app/Cargo.toml plus a patch number
-# equal to the count of existing v<MAJOR>.<MINOR>.* tags (first release: 0.1.0).
+# Every push to main builds the app and publishes a new stable release (from
+# 0.2.0; 0.1.x were pre-releases). The version is MAJOR.MINOR from
+# crates/app/Cargo.toml plus a patch number equal to the count of existing
+# v<MAJOR>.<MINOR>.* tags.
+#
+# Installed apps update from the release marked "latest": besides the archives
+# it carries latest.json (version, links, SHA-256) and latest.json.minisig, the
+# signature the app checks against crates/update/minisign.pub. The signing key
+# is the repository secret MINISIGN_SECRET_KEY (an unencrypted minisign/rsign2
+# secret key file); without it no release is published.
 on:
   push:
     branches: [main]
@@ -20,6 +27,15 @@ jobs:
     name: Build and release (macOS, Apple Silicon)
     runs-on: macos-latest
     steps:
+      - name: Check the signing key
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+        run: |
+          if [ -z "$MINISIGN_SECRET_KEY" ]; then
+            echo "::error::Secret MINISIGN_SECRET_KEY is not set: releases must be signed so installed apps can verify updates."
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -45,15 +61,31 @@ jobs:
       - name: Build
         env:
           MACOSX_DEPLOYMENT_TARGET: "13.0"
+          # The version the app reports and compares with the latest release.
+          MOKKATERM_VERSION: ${{ steps.version.outputs.version }}
         run: cargo build --release --locked -p mokkaterm
 
       - name: Package
         run: scripts/package-macos.sh "${{ steps.version.outputs.version }}"
 
+      - name: Sign the update manifest
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          command -v rsign >/dev/null || cargo install rsign2 --locked --version 0.6.7
+          python3 scripts/update-manifest.py "$version" dist
+          key="$RUNNER_TEMP/minisign.key"
+          (umask 077 && printf '%s\n' "$MINISIGN_SECRET_KEY" > "$key")
+          rsign sign -W -s "$key" -x dist/latest.json.minisig -t "MokkaTerm $version" dist/latest.json
+          rm -f "$key"
+          # Fail the release if the signature does not match the key compiled into the app.
+          rsign verify -p crates/update/minisign.pub -x dist/latest.json.minisig dist/latest.json
+
       - name: Release notes
         run: |
           cat > release-notes.md <<'NOTES'
-          **Pre-release** per macOS con Apple Silicon (M1 o successivi). L'app **non è firmata né notarizzata**.
+          Per macOS con Apple Silicon (M1 o successivi). L'app **non è firmata né notarizzata**; quando esce una versione più recente l'app lo segnala nella barra di stato (il controllo si disattiva da Impostazioni → About).
 
           ## Installazione
           1. Scarica il `.dmg`, aprilo e trascina **MokkaTerm** in **Applicazioni**.
@@ -78,5 +110,5 @@ jobs:
             --title "MokkaTerm $version" \
             --generate-notes \
             --notes-file release-notes.md \
-            --prerelease \
-            dist/*.dmg dist/*.zip dist/*.sha256
+            --latest \
+            dist/*.dmg dist/*.zip dist/*.sha256 dist/latest.json dist/latest.json.minisig

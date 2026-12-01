@@ -6,7 +6,7 @@
 
 MokkaTerm è un **emulatore di terminale desktop sperimentale**, scritto in Rust, con tab e pannelli multipli. Ogni pannello avvia una shell indipendente su uno pseudoterminale (PTY); la finestra disegna il contenuto interpretato dal motore di Alacritty.
 
-Il progetto è un prototipo in sviluppo per macOS, Linux e Windows (testato solamente su macOS). Le versioni scaricabili sono **pre-release** per **macOS con Apple Silicon**: non sono firmate né notarizzate e la chiusura dei gruppi di processi discendenti è incompleta. La specifica e gli obiettivi del progetto sono in [docs/project.md](docs/project.md).
+Il progetto è un prototipo in sviluppo per macOS, Linux e Windows (testato solamente su macOS). Le versioni scaricabili (release stabili dalla 0.2.0; le 0.1.x erano pre-release) sono per **macOS con Apple Silicon**: non sono firmate né notarizzate e la chiusura dei gruppi di processi discendenti è incompleta. La specifica e gli obiettivi del progetto sono in [docs/project.md](docs/project.md).
 
 ## Interfaccia
 
@@ -97,7 +97,7 @@ Le prossime funzionalità sono elencate nell'ordine previsto. Sono obiettivi di 
 
 ### Installazione (macOS, Apple Silicon)
 
-Le versioni precompilate sono nella pagina [Releases](https://github.com/mtttia/mokkaterm/releases): ogni push su `main` pubblica automaticamente una nuova pre-release (`v0.1.0`, `v0.1.1`, …). Servono macOS 13 o successivo e un Mac con Apple Silicon (M1 o successivi); i Mac Intel non sono supportati dalle release.
+Le versioni precompilate sono nella pagina [Releases](https://github.com/mtttia/mokkaterm/releases): ogni push su `main` pubblica automaticamente una nuova release stabile (`v0.2.0`, `v0.2.1`, …). Servono macOS 13 o successivo e un Mac con Apple Silicon (M1 o successivi); i Mac Intel non sono supportati dalle release.
 
 1. Scarica il file `MokkaTerm-<versione>-macos-arm64.dmg` dall'ultima release, aprilo e trascina **MokkaTerm** nella cartella **Applicazioni**. In alternativa c'è lo `.zip` con la sola app.
 2. L'app non è firmata né notarizzata, quindi al primo avvio macOS la blocca. Rimuovi l'attributo di quarantena:
@@ -109,7 +109,15 @@ Le versioni precompilate sono nella pagina [Releases](https://github.com/mtttia/
    oppure apri **Impostazioni di Sistema → Privacy e sicurezza** e premi **Apri comunque** dopo il primo tentativo di apertura.
 3. Facoltativo: verifica il download con `shasum -a 256 -c MokkaTerm-<versione>-macos-arm64.sha256` nella cartella dei file scaricati.
 
-La configurazione resta in `~/Library/Application Support/mokkaterm/config.toml`, come descritto più avanti. Il pacchetto si ricostruisce in locale, dopo `cargo build --release -p mokkaterm`, con `scripts/package-macos.sh <versione>`; il risultato è nella cartella `dist/`. La pipeline è in `.github/workflows/release.yml`: esegue i test, compila, impacchetta e pubblica la release; il numero di versione è `MAJOR.MINOR` di `crates/app/Cargo.toml` più un contatore incrementale.
+La configurazione resta in `~/Library/Application Support/mokkaterm/config.toml`, come descritto più avanti. Il pacchetto si ricostruisce in locale, dopo `cargo build --release -p mokkaterm`, con `scripts/package-macos.sh <versione>`; il risultato è nella cartella `dist/`. La pipeline è in `.github/workflows/release.yml`: esegue i test, compila, impacchetta, firma il manifest degli aggiornamenti e pubblica la release; il numero di versione è `MAJOR.MINOR` di `crates/app/Cargo.toml` più un contatore incrementale, e viene passato alla compilazione (`MOKKATERM_VERSION`) perché l'app sappia quale versione è.
+
+### Aggiornamenti
+
+All'avvio e poi una volta al giorno MokkaTerm controlla se esiste una release più recente. Scarica soltanto due file statici dell'ultima release stabile, `latest.json` (versione, link e checksum) e `latest.json.minisig` (la firma), da `github.com/mtttia/mokkaterm/releases/latest/download/`. Non invia identificativi né dati sulla macchina. Il manifest viene usato solo se la firma è valida per la chiave pubblica incorporata nell'app (`crates/update/minisign.pub`) e se i link puntano al repository del progetto; una versione uguale o più vecchia di quella in uso viene ignorata. Se ne trova una più recente, nella barra di stato compare «Update X.Y.Z available»: un clic apre la pagina della release. I controlli falliti non mostrano errori.
+
+In **Impostazioni → About** si vede la versione in uso, si può attivare o disattivare il controllo automatico (`[updates] check`) e lanciarlo a mano con **Check now**; l'installazione dell'aggiornamento resta manuale. Le build di sviluppo (`debug`) non controllano da sole.
+
+Per chi mantiene il progetto: la chiave di firma è un file di chiave segreta minisign senza password, salvato come secret `MINISIGN_SECRET_KEY` del repository (`gh secret set MINISIGN_SECRET_KEY < minisign.key`). Senza il secret la pipeline si ferma prima di compilare. Si genera con `rsign generate -W --unencrypted -p crates/update/minisign.pub -s minisign.key`; cambiare la chiave richiede una nuova release perché le app già installate hanno quella vecchia.
 
 ### Compilare dai sorgenti
 
@@ -188,6 +196,10 @@ background_opacity = 0.92   # da 0.50 a 1.00
 
 [terminal]
 scrollback = 10000          # da 0 a 10000 righe
+
+# Controllo degli aggiornamenti; il valore predefinito (true) non viene scritto nel file.
+# [updates]
+# check = false
 
 # Temi personalizzati: l'id è in minuscolo, con cifre e '-', e non può coincidere con un tema predefinito.
 # Si possono usare come dark_palette / light_palette a seconda di `mode`.
@@ -281,7 +293,7 @@ Alla shell vengono impostate le variabili `TERM=xterm-256color`, `COLORTERM=true
 ```text
 MokkaTerm.figcraft          Design: GUI implementata, concept e archivio
 .github/workflows/          Pipeline di release (macOS, Apple Silicon)
-scripts/                    Script di packaging macOS (.app, .dmg, .zip)
+scripts/                    Packaging macOS (.app, .dmg, .zip) e manifest degli aggiornamenti
 Cargo.toml                  Workspace Cargo
 crates/
   app/                      Finestra GPUI, rendering, input, tab e pannelli
@@ -290,6 +302,7 @@ crates/
   config/                   Preferenze TOML, validazione e salvataggio
   workspace/                Modello e operazioni su workspace e layout
   i18n/                     Catalogo delle scritte dell'interfaccia (inglese) e funzioni t / tr
+  update/                   Controllo aggiornamenti: manifest firmato, versioni e chiave pubblica
   */tests/                  Test dei rispettivi crate
 docs/
   project.md                Specifica e direzione del progetto

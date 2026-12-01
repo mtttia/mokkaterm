@@ -57,6 +57,7 @@ status.close = Close
 status.rename = Rename
 status.move = Move
 status.move_tab = Move tab
+status.update = Update {version} available
 status.to_tab = To tab
 status.tab_to_pane = Tab to pane in
 status.focus = Focus
@@ -69,6 +70,7 @@ settings.title = Settings
 settings.subtitle = Your terminal, set up the way you like it.
 settings.tab.theme = Theme
 settings.tab.shortcuts = Shortcuts
+settings.tab.about = About
 settings.footer.back = Esc   Back to the terminal
 settings.footer.editor = Esc   Close the editor without saving
 
@@ -183,6 +185,19 @@ action.mode.resize = Resize menu
 action.font.increase = Increase font size
 action.font.decrease = Decrease font size
 action.settings = Settings
+
+about.version = MokkaTerm {version}
+about.help = A terminal emulator with native tabs and panes.
+updates.title = Updates
+updates.help = MokkaTerm looks for a newer release on GitHub at startup and once a day. It only downloads the signed release manifest; nothing about you or your machine is sent.
+updates.auto.on = Check automatically
+updates.auto.off = Don't check
+updates.check_now = Check now
+updates.checking = Checking for updates…
+updates.up_to_date = You are using the latest version.
+updates.available = Version {version} is available.
+updates.view_release = View release
+updates.failed = Could not check for updates: {error}
 
 fixed.copy = Copy
 fixed.paste = Paste

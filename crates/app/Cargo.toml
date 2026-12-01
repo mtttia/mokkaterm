@@ -1,6 +1,6 @@
 [package]
 name = "mokkaterm"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 publish = false
 
@@ -13,6 +13,7 @@ mokkaterm-config = { path = "../config" }
 mokkaterm-i18n = { path = "../i18n" }
 mokkaterm-pty = { path = "../pty" }
 mokkaterm-terminal = { path = "../terminal" }
+mokkaterm-update = { path = "../update" }
 mokkaterm-workspace = { path = "../workspace" }
 portable-pty = "0.9"
 

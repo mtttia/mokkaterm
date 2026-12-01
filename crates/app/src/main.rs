@@ -17,6 +17,7 @@ use portable_pty::{CommandBuilder, PtySize};
 
 mod bindings;
 mod settings;
+mod updates;
 
 use bindings::{Bindings, GlobalShortcut};
 use mokkaterm_i18n::{t, tr};
@@ -1770,6 +1771,7 @@ struct Root {
     error: Option<String>,
     save_generation: std::sync::Arc<std::sync::atomic::AtomicU64>,
     save_lock: std::sync::Arc<std::sync::Mutex<()>>,
+    updates: updates::UpdateState,
 }
 fn active_index_after_removing_tab(
     active: usize,
@@ -3219,6 +3221,22 @@ impl Render for Root {
                 .items_center()
                 .bg(rgb(bar))
                 .child(status.flex_1().min_w_0())
+                .when_some(self.updates.available.clone(), |bar, (version, url)| {
+                    bar.child(
+                        div()
+                            .id("update-available")
+                            .flex_none()
+                            .px_2()
+                            .h_full()
+                            .flex()
+                            .items_center()
+                            .cursor_pointer()
+                            .text_size(px(11.))
+                            .text_color(rgb(accent))
+                            .child(tr("status.update", &[("version", &version)]))
+                            .on_click(cx.listener(move |_, _, _, cx| cx.open_url(&url))),
+                    )
+                })
                 .child(
                     div()
                         .id("settings")
@@ -3476,7 +3494,9 @@ fn main() -> anyhow::Result<()> {
                             error,
                             save_generation: Default::default(),
                             save_lock: Default::default(),
+                            updates: updates::UpdateState::new(),
                         };
+                        root.start_update_checks(cx);
                         root.focus_active(window, cx);
                         root
                     });

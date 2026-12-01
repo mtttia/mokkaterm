@@ -246,3 +246,25 @@ fn interface_language_defaults_to_english_and_rejects_unsupported_codes() {
     assert!(Preferences::parse("[appearance]\nlanguage = 'en'\n").is_ok());
     assert!(Preferences::parse("[appearance]\nlanguage = 'it'\n").is_err());
 }
+
+#[test]
+fn update_checks_are_on_by_default_and_only_saved_when_changed() -> anyhow::Result<()> {
+    assert!(Preferences::default().updates.check);
+    // Default settings keep the file free of `[updates]`: older versions reject unknown sections.
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("config.toml");
+    Preferences::default().save(&path)?;
+    assert!(!std::fs::read_to_string(&path)?.contains("updates"));
+    let mut prefs = Preferences::default();
+    prefs.updates.check = false;
+    prefs.save(&path)?;
+    assert!(std::fs::read_to_string(&path)?.contains("[updates]"));
+    assert!(!Preferences::load(&path)?.updates.check);
+    assert!(
+        Preferences::parse("[updates]\ncheck = true\n")?
+            .updates
+            .check
+    );
+    assert!(Preferences::parse("[updates]\nchannel = 'beta'\n").is_err());
+    Ok(())
+}

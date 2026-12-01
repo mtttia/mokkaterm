@@ -13,6 +13,7 @@ use mokkaterm_config::{
 pub(crate) enum SettingsPage {
     Theme,
     Shortcuts,
+    About,
 }
 
 #[derive(Clone, Copy)]
@@ -120,7 +121,12 @@ pub(crate) enum EditorSource {
     Duplicate(ThemeVariant, String),
 }
 
-fn button(id: impl Into<gpui::ElementId>, label: &str, primary: bool, c: Chrome) -> Stateful<Div> {
+pub(crate) fn button(
+    id: impl Into<gpui::ElementId>,
+    label: &str,
+    primary: bool,
+    c: Chrome,
+) -> Stateful<Div> {
     div()
         .id(id)
         .px_4()
@@ -150,7 +156,7 @@ fn small_button(id: impl Into<gpui::ElementId>, label: &str, c: Chrome) -> State
         .child(label.to_owned())
 }
 
-fn heading(title: &str, help: &str, c: Chrome) -> Div {
+pub(crate) fn heading(title: &str, help: &str, c: Chrome) -> Div {
     div()
         .flex()
         .flex_col()
@@ -595,6 +601,11 @@ impl Root {
                 t("settings.tab.shortcuts"),
                 SettingsPage::Shortcuts,
             ),
+            (
+                "settings-about",
+                t("settings.tab.about"),
+                SettingsPage::About,
+            ),
         ] {
             let active = self.settings_page == page;
             tabs = tabs.child(
@@ -649,6 +660,7 @@ impl Root {
             }
             SettingsPage::Theme => page.child(self.render_theme_page(c, window, cx)),
             SettingsPage::Shortcuts => page.child(self.render_shortcuts_page(c, cx)),
+            SettingsPage::About => page.child(self.render_about_page(c, cx)),
         };
         page = page.child(
             div()
