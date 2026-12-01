@@ -1,0 +1,67 @@
+@import './fonts.css';
+
+/* Documentation theme: Read mode, tinted from the MokkaTerm palette.
+   espresso #2B1A12 · facet #4A2F22 · crema #E39B45 */
+:root {
+  --sl-font: 'Archivo', system-ui, sans-serif;
+  --sl-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --sl-text-body: 1.0625rem;
+  --sl-content-width: 46rem;
+}
+
+:root,
+:root[data-theme='dark'] {
+  --sl-color-white: #f6ead2;
+  --sl-color-gray-1: #e9d9bd;
+  --sl-color-gray-2: #c3b196;
+  --sl-color-gray-3: #9c8a72;
+  --sl-color-gray-4: #6a5744;
+  --sl-color-gray-5: #3b281d;
+  --sl-color-gray-6: #2b1a12;
+  --sl-color-gray-7: #1d120c;
+  --sl-color-black: #160d08;
+  --sl-color-accent-low: #4a2f1a;
+  --sl-color-accent: #b9701f;
+  --sl-color-accent-high: #f0b66e;
+}
+
+:root[data-theme='light'] {
+  --sl-color-white: #2b1a12;
+  --sl-color-gray-1: #3b281d;
+  --sl-color-gray-2: #5a4636;
+  --sl-color-gray-3: #7a6755;
+  --sl-color-gray-4: #a8957d;
+  --sl-color-gray-5: #e2d3b8;
+  --sl-color-gray-6: #f1e6cf;
+  --sl-color-gray-7: #f9f1e1;
+  --sl-color-black: #fdf8ee;
+  --sl-color-accent-low: #f6dcb8;
+  --sl-color-accent: #a85d10;
+  --sl-color-accent-high: #7a410a;
+}
+
+h1, h2, h3, h4 {
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+.sl-markdown-content :not(pre) > code {
+  font-size: 0.9em;
+}
+
+/* Browser surfaces carry the palette too. */
+::selection {
+  background: var(--sl-color-accent);
+  color: #1d120c;
+}
+:focus-visible {
+  outline: 2px solid var(--sl-color-accent-high);
+  outline-offset: 2px;
+}
+.sl-markdown-content img {
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 6px;
+}
+table {
+  font-variant-numeric: tabular-nums;
+}

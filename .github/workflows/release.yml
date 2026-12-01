@@ -13,6 +13,10 @@ name: Release
 on:
   push:
     branches: [main]
+    # Site-only changes must not cut an app release.
+    paths-ignore:
+      - 'website/**'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:

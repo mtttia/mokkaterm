@@ -1,0 +1,293 @@
+---
+import Moka from '../components/Moka.astro';
+import '../styles/landing.css';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const releases = 'https://github.com/mtttia/mokkaterm/releases/latest';
+const repo = 'https://github.com/mtttia/mokkaterm';
+const title = 'MokkaTerm: a terminal with nothing to hide';
+const description =
+  'MokkaTerm is a keyboard-first terminal for macOS, written in Rust. Tabs, split panes, 13 themes and a paste filter, with no accounts, no cloud and no telemetry.';
+
+const steps = [
+  {
+    part: 'aroma',
+    n: 1,
+    name: 'Themes',
+    title: 'Thirteen themes, and the one you make.',
+    body: 'Seven dark, six light, one of them called <strong>Mokka</strong>. The theme editor sets nine colours with a live preview, and the whole window follows: terminal, bars, dialogs.',
+    shot: { src: 'theme-editor.png', alt: 'The MokkaTerm theme editor with hue, saturation and lightness sliders and a live preview', cap: 'Settings, Theme editor' },
+  },
+  {
+    part: 'lid',
+    n: 2,
+    name: 'Tabs',
+    title: 'Tabs that live in the title bar.',
+    body: 'Create, rename and reorder them. A tab can fold into its neighbour as <strong>panes</strong>, sessions still running, and a pane can step out into a tab of its own.',
+    shot: { src: 'terminal.png', alt: 'MokkaTerm with a single terminal tab and the mode bar along the bottom', cap: 'One tab, the Mokka theme' },
+  },
+  {
+    part: 'chamber',
+    n: 3,
+    name: 'Panes',
+    title: 'Split it. Then split it again.',
+    body: 'Splits are recursive. Every pane has its own shell and PTY, and the panes you cannot see keep receiving output while you work in another.',
+    shot: { src: 'panes.png', alt: 'Two stacked panes in one tab, the lower one focused', cap: 'Two panes, one focused' },
+  },
+  {
+    part: 'filter',
+    n: 4,
+    name: 'Paste filter',
+    title: 'Every paste goes through a filter.',
+    body: 'A dialog lets you read and edit the text before it reaches the shell. Control characters are stripped, anything over <strong>64 KiB</strong> is refused, and multi-line text is refused unless the program asked for bracketed paste.',
+    shot: { src: 'paste-dialog.png', alt: 'The paste confirmation dialog with an editable text field', cap: 'Paste confirmation' },
+  },
+  {
+    part: 'boiler',
+    n: 5,
+    name: 'Your shell',
+    title: 'Your shell, on a real PTY.',
+    body: 'MokkaTerm starts your login shell and gets out of the way. It never edits <code>.zshrc</code> or any other dotfile, and <code>cd</code>, <code>git</code> and <code>ssh</code> are your shell’s own. Profiles are plain TOML.',
+    code: true,
+  },
+  {
+    part: 'handle',
+    n: 6,
+    name: 'Keyboard modes',
+    title: 'The handle is your keyboard.',
+    body: '<code>⌥T</code>, <code>⌥P</code> and <code>⌥N</code> open <strong>TAB</strong>, <strong>PANE</strong> and <strong>RESIZE</strong> in the bottom bar. Then <code>h j k l</code> move, <code>n</code> creates, <code>x</code> closes. Every key is clickable too, and every shortcut can be rebound.',
+    shot: { src: 'shortcuts.png', alt: 'The shortcuts screen with a search field and editable key combinations', cap: 'Settings, Shortcuts' },
+  },
+];
+
+const spec = [
+  ['Written in', 'Rust, edition 2024'],
+  ['Interface', 'GPUI'],
+  ['Terminal engine', 'alacritty_terminal'],
+  ['Colour', '16, 256 and true colour'],
+  ['History', 'Up to 10,000 lines'],
+  ['Themes', '13 built in, plus your own'],
+  ['Opacity', '50% to 100%'],
+  ['Configuration', 'One TOML file'],
+  ['Network', 'A signed update check, once a day'],
+  ['Telemetry', 'None'],
+  ['Runs on', 'macOS 13+, Apple Silicon'],
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#e39b45" />
+    <link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
+    <link rel="canonical" href="https://mtttia.github.io/mokkaterm/" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://mtttia.github.io/mokkaterm/" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="sheet hero" id="top">
+      <nav class="nav" aria-label="Main">
+        <a class="brand" href={base}><img src={`${base}favicon.svg`} alt="" width="32" height="32" />MokkaTerm</a>
+        <ul>
+          <li class="opt"><a href="#anatomy">Anatomy</a></li>
+          <li class="opt"><a href="#install">Install</a></li>
+          <li><a href={`${base}docs/`}>Docs</a></li>
+          <li><a href={repo}>GitHub</a></li>
+        </ul>
+      </nav>
+
+      <div class="hero-body" id="main">
+        <div class="hero-copy">
+          <h1>A terminal with nothing to hide.</h1>
+          <div class="hero-art narrow" aria-hidden="true">
+            <Moka id="moka-hero-narrow" />
+          </div>
+          <p class="lede">
+            A keyboard-first terminal for macOS, written in Rust. Tabs, split panes and themes in one quiet window.
+            No accounts, no cloud, no telemetry.
+          </p>
+          <div class="cta">
+            <a class="btn" href={releases}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true"><path d="M12 3v13M6 11l6 6 6-6M4 21h16"></path></svg>
+              Download for macOS
+            </a>
+            <a class="link-strong" href={`${base}docs/`}>Read the docs</a>
+          </div>
+          <p class="fine">Experimental. Apple Silicon only, and the build is not signed or notarized yet. <a href="#install">How to open it</a>.</p>
+        </div>
+        <div class="hero-art wide">
+          <Moka labels id="moka-hero" />
+        </div>
+      </div>
+
+      <dl class="titleblock">
+        <div><dt>Subject</dt><dd>MokkaTerm, terminal emulator</dd></div>
+        <div><dt>Platform</dt><dd>macOS 13+, Apple Silicon</dd></div>
+        <div><dt>Built with</dt><dd>Rust, GPUI, Alacritty engine</dd></div>
+        <div><dt>Releases</dt><dd>Stable from 0.2.0</dd></div>
+      </dl>
+    </header>
+
+    <main>
+      <section class="anatomy" id="anatomy" data-step="intro" aria-labelledby="anatomy-h">
+        <div class="section-head">
+          <h2 id="anatomy-h">Take it apart. Every part is a feature.</h2>
+          <p>A moka pot is simple on purpose. So is this. Follow the drawing: the part you are reading about stays lit.</p>
+        </div>
+
+        <div class="anatomy-grid">
+          <div class="stage" aria-hidden="true">
+            <Moka id="moka-anatomy" />
+          </div>
+
+          <div class="steps">
+            {steps.map((s) => (
+              <article class="step" id={`step-${s.part}`} data-part={s.part}>
+                <h3><span class="step-key" aria-hidden="true">{s.n}</span><span>{s.title}</span></h3>
+                <p set:html={s.body} />
+                {s.shot && (
+                  <figure class="shot">
+                    <img src={`${base}shots/${s.shot.src}`} alt={s.shot.alt} width="900" height="600" loading="lazy" />
+                    <figcaption>{s.shot.cap}</figcaption>
+                  </figure>
+                )}
+                {s.code && (
+                  <pre class="code" tabindex="0"><code><span class="c"># ~/Library/Application Support/mokkaterm/config.toml</span>
+<span class="k">default_profile</span> = "work"
+
+<span class="k">[profiles.work]</span>
+program   = "/bin/zsh"
+args      = ["-l"]
+directory = "/Users/you/code"</code></pre>
+                )}
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section class="spec dark" aria-labelledby="spec-h">
+        <h2 id="spec-h">Small, and honest about it.</h2>
+        <div class="spec-grid">
+          <dl>
+            {spec.map(([k, v]) => (<><dt>{k}</dt><dd>{v}</dd></>))}
+          </dl>
+          <div class="notyet">
+            <h3>Not yet</h3>
+            <ul>
+              <li><strong>Linux and Windows</strong>Linux builds from source but is untested. Windows is not in scope yet.</li>
+              <li><strong>Session restore</strong>Tabs and layout last for the session. Processes do not outlive the app.</li>
+              <li><strong>Signed releases</strong>The macOS build is not signed or notarized, so the first launch needs one command.</li>
+              <li><strong>Plugins</strong>Next on the roadmap.</li>
+            </ul>
+            <p class="road">MokkaTerm is an experimental prototype. <a href={`${base}docs/project/status-and-roadmap/`}>Read the full status</a>.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="install" id="install" aria-labelledby="install-h">
+        <div class="install-grid">
+          <div>
+            <h2 id="install-h">Three steps to a first prompt.</h2>
+            <p class="intro">Every push to <code>main</code> publishes a new stable release.</p>
+            <a class="btn" href={releases}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true"><path d="M12 3v13M6 11l6 6 6-6M4 21h16"></path></svg>
+              Download the latest .dmg
+            </a>
+          </div>
+          <ol>
+            <li>
+              <div>
+                <h3>Download and drag</h3>
+                <p>Open <code>MokkaTerm-&lt;version&gt;-macos-arm64.dmg</code> and drag MokkaTerm into Applications. Needs macOS 13 or later on an M1 or newer.</p>
+              </div>
+            </li>
+            <li>
+              <div>
+                <h3>Clear the quarantine flag</h3>
+                <p>The app is not signed yet, so macOS blocks the first launch. Run this once:</p>
+                <div class="cmd">
+                  <code id="xattr">xattr -d com.apple.quarantine /Applications/MokkaTerm.app</code>
+                  <button type="button" data-copy="#xattr" aria-label="Copy the command">Copy</button>
+                </div>
+              </div>
+            </li>
+            <li>
+              <div>
+                <h3>Open it</h3>
+                <p>Your login shell starts in the first tab. Press <code>⌥P</code> to meet the pane mode, or read the <a href={`${base}docs/getting-started/quick-tour/`}>quick tour</a>.</p>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </section>
+    </main>
+
+    <footer class="dark">
+      <div class="foot">
+        <div>
+          <a class="brand" href={base}><img src={`${base}favicon.svg`} alt="" width="42" height="42" />MokkaTerm</a>
+          <p>An experimental terminal emulator. The documentation lives in the repository as Markdown, and this site is rebuilt whenever it changes.</p>
+        </div>
+        <ul>
+          <li><a href={`${base}docs/`}>Docs</a></li>
+          <li><a href={repo}>GitHub</a></li>
+          <li><a href={releases}>Releases</a></li>
+          <li><a href={`${repo}/issues`}>Issues</a></li>
+        </ul>
+      </div>
+    </footer>
+
+    <script>
+      // Active part of the anatomy drawing follows the step in view.
+      const section = document.querySelector<HTMLElement>('.anatomy');
+      const steps = [...document.querySelectorAll<HTMLElement>('.step')];
+      if (section && 'IntersectionObserver' in window) {
+        const io = new IntersectionObserver(
+          (entries) => {
+            for (const e of entries) {
+              if (!e.isIntersecting) continue;
+              const part = (e.target as HTMLElement).dataset.part ?? 'intro';
+              section.dataset.step = part;
+              steps.forEach((s) => s.classList.toggle('is-active', s === e.target));
+            }
+          },
+          { rootMargin: '-45% 0px -45% 0px' },
+        );
+        steps.forEach((s) => io.observe(s));
+        const head = document.querySelector('.anatomy .section-head');
+        if (head) {
+          new IntersectionObserver(([e]) => {
+            if (e.isIntersecting) {
+              section.dataset.step = 'intro';
+              steps.forEach((s) => s.classList.remove('is-active'));
+            }
+          }, { rootMargin: '-20% 0px -40% 0px' }).observe(head);
+        }
+      }
+
+      // Copy buttons.
+      document.querySelectorAll<HTMLButtonElement>('button[data-copy]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const target = document.querySelector(btn.dataset.copy ?? '');
+          if (!target) return;
+          try {
+            await navigator.clipboard.writeText(target.textContent ?? '');
+            btn.textContent = 'Copied';
+          } catch {
+            btn.textContent = 'Select it';
+          }
+          setTimeout(() => (btn.textContent = 'Copy'), 1800);
+        });
+      });
+    </script>
+  </body>
+</html>

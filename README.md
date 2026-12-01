@@ -40,6 +40,10 @@ Il logo è una moka stilizzata da cui sale il profumo del caffè, con un prompt 
 
 Colori: espresso `#2B1A12`, faccetta `#4A2F22`, crema `#E39B45`. Il logo non è ancora usato come icona del bundle dell'applicazione.
 
+## Sito e documentazione
+
+Il sito (landing page e documentazione in Markdown) è in [`website/`](website/README.md), realizzato con Astro e Starlight, e viene pubblicato su GitHub Pages a ogni modifica da `.github/workflows/pages.yml`.
+
 ## Funzionalità
 
 ### Terminale e shell
