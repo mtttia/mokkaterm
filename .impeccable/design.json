@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T00:00:00Z",
+  "title": "Design System: MokkaTerm",
+  "extensions": {
+    "colorMeta": {
+      "crema": { "role": "primary", "displayName": "Crema Amber", "canonical": "#e39b45", "tonalRamp": ["#2e1c07", "#52320d", "#764a14", "#9c651d", "#c27f2d", "#e39b45", "#f0bd80", "#f8dfbd"] },
+      "crema-light": { "role": "primary", "displayName": "Crema Light", "canonical": "#efb56d", "tonalRamp": ["#33200c", "#583716", "#7e5222", "#a46d31", "#c98b47", "#efb56d", "#f6cf9d", "#fbe8d0"] },
+      "espresso": { "role": "neutral", "displayName": "Espresso", "canonical": "#2b1a12", "tonalRamp": ["#0e0805", "#1d120c", "#2b1a12", "#4a2f22", "#6e5040", "#957a68", "#c0aa9b", "#e8dcd3"] },
+      "facet": { "role": "neutral", "displayName": "Facet Brown", "canonical": "#4a2f22", "tonalRamp": ["#140d09", "#2b1a12", "#4a2f22", "#6a4a39", "#8c6c59", "#b09483", "#d3c1b5", "#eee4dd"] },
+      "roast": { "role": "neutral", "displayName": "Roast", "canonical": "#1d120c", "tonalRamp": ["#070403", "#120b07", "#1d120c", "#2d1f17", "#493830", "#6b5a52", "#9a8b84", "#cfc6c2"] },
+      "cream": { "role": "neutral", "displayName": "Cream", "canonical": "#f6ead2", "tonalRamp": ["#4d4333", "#6f6450", "#948772", "#b3a68f", "#cdbea5", "#e1d4b9", "#f6ead2", "#fbf5e8"] },
+      "cream-dim": { "role": "neutral", "displayName": "Cream Dim", "canonical": "#cdb995", "tonalRamp": ["#3e3524", "#5d5037", "#7f6e4d", "#a18d66", "#b7a37c", "#cdb995", "#e0d2b8", "#f1e9d9"] },
+      "code-comment": { "role": "neutral", "displayName": "Code Comment", "canonical": "#a08c70", "tonalRamp": ["#2e271d", "#483e2d", "#645644", "#806e56", "#a08c70", "#bcab92", "#d6c9b5", "#ece5da"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Hero h1 only." },
+      "headline": { "displayName": "Headline", "purpose": "Section h2s." },
+      "title": { "displayName": "Title", "purpose": "Step h3s." },
+      "lede": { "displayName": "Lede", "purpose": "Sentence under a headline, in Facet Brown." },
+      "body": { "displayName": "Body", "purpose": "Running text." },
+      "label": { "displayName": "Label", "purpose": "Navigation, schedules, captions, Copy button." },
+      "code": { "displayName": "Code", "purpose": "Inline code, TOML sample, command block." }
+    },
+    "shadows": [],
+    "motion": [
+      { "name": "ease-out", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "All state transitions and the exploded-drawing intro." },
+      { "name": "state-fast", "value": "0.2s", "purpose": "Button inversion." },
+      { "name": "state-medium", "value": "0.4s", "purpose": "Callout key fill and scale; drawing part opacity (0.45s)." },
+      { "name": "intro", "value": "1.7s delay 0.25s", "purpose": "Hero pot explodes into parts; labels follow at 1.5s. Reduced-motion users get none." }
+    ],
+    "breakpoints": [
+      { "name": "nav-compact", "value": "640px" },
+      { "name": "foot-stack", "value": "760px" },
+      { "name": "single-column", "value": "900px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Download call to action; inverts to an outline on hover.",
+      "html": "<a class=\"ds-btn\" href=\"#\">Download for macOS</a>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;gap:.7rem;background:#2b1a12;color:#e39b45;font-family:Archivo,system-ui,sans-serif;font-weight:800;font-size:1.1rem;padding:1rem 1.5rem;text-decoration:none;border:2px solid #2b1a12;transition:background-color .2s cubic-bezier(.16,1,.3,1),color .2s cubic-bezier(.16,1,.3,1),translate .2s cubic-bezier(.16,1,.3,1)}.ds-btn:hover{background:transparent;color:#2b1a12}.ds-btn:active{translate:0 1px}.ds-btn:focus-visible{outline:3px solid currentColor;outline-offset:3px}"
+    },
+    {
+      "name": "Button on Dark",
+      "kind": "button",
+      "refersTo": "button-on-dark",
+      "description": "The same button on the espresso ground.",
+      "html": "<a class=\"ds-btn-dark\" href=\"#\">Download the latest .dmg</a>",
+      "css": ".ds-btn-dark{display:inline-flex;background:#e39b45;color:#2b1a12;font-family:Archivo,system-ui,sans-serif;font-weight:800;font-size:1.1rem;padding:1rem 1.5rem;text-decoration:none;border:2px solid #e39b45;transition:background-color .2s,color .2s}.ds-btn-dark:hover{background:transparent;color:#e39b45}.ds-btn-dark:focus-visible{outline:3px solid currentColor;outline-offset:3px}"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "description": "Ruled bar with wordmark left and uppercase Narrow links right.",
+      "html": "<nav class=\"ds-nav\"><b>MokkaTerm</b><ul><li><a href=\"#\">Anatomy</a></li><li><a href=\"#\">Install</a></li><li><a href=\"#\">Docs</a></li></ul></nav>",
+      "css": ".ds-nav{display:flex;align-items:center;gap:1.25rem;padding:.7rem 1rem;border:2px solid #2b1a12;background:#e39b45;color:#2b1a12;font-family:Archivo,sans-serif}.ds-nav b{font-weight:800;font-size:1.15rem;letter-spacing:-.01em}.ds-nav ul{list-style:none;margin:0 0 0 auto;padding:0;display:flex;gap:1.5rem;font-family:'Archivo Narrow',Archivo,sans-serif;font-weight:700;font-size:1.05rem;text-transform:uppercase;letter-spacing:.06em}.ds-nav a{color:inherit;text-decoration:none;border-bottom:2px solid transparent;padding-block:.25rem}.ds-nav a:hover{border-bottom-color:currentColor}"
+    },
+    {
+      "name": "Callout Key",
+      "kind": "custom",
+      "refersTo": "step-key",
+      "description": "Numbered circle that fills when its step is active.",
+      "html": "<span class=\"ds-key\">3</span> <span class=\"ds-key is-active\">4</span>",
+      "css": ".ds-key{display:inline-grid;place-items:center;width:2rem;height:2rem;border-radius:50%;border:2px solid #2b1a12;color:#2b1a12;font-family:'Archivo Narrow',sans-serif;font-weight:700;transition:background-color .4s,color .4s,scale .4s}.ds-key.is-active{background:#2b1a12;color:#e39b45;scale:1.12}"
+    },
+    {
+      "name": "Figure",
+      "kind": "card",
+      "description": "Screenshot in a Roast well with a ruled caption bar.",
+      "html": "<figure class=\"ds-shot\"><div class=\"ds-well\"></div><figcaption>Settings, Theme editor</figcaption></figure>",
+      "css": ".ds-shot{margin:0;border:2px solid #2b1a12;background:#1d120c;width:260px}.ds-well{height:120px}.ds-shot figcaption{padding:.45rem .8rem;background:#e39b45;color:#2b1a12;border-top:2px solid #2b1a12;font-family:'Archivo Narrow',sans-serif;font-weight:700;font-size:.82rem;text-transform:uppercase;letter-spacing:.08em}"
+    },
+    {
+      "name": "Command Block",
+      "kind": "input",
+      "refersTo": "command-block",
+      "description": "Copyable shell command with a Copy button.",
+      "html": "<div class=\"ds-cmd\"><code>xattr -d com.apple.quarantine /Applications/MokkaTerm.app</code><button type=\"button\">Copy</button></div>",
+      "css": ".ds-cmd{display:flex;border:2px solid #2b1a12;background:#1d120c;color:#f6ead2;max-width:560px}.ds-cmd code{flex:1;padding:.8rem 1rem;font-family:'JetBrains Mono',monospace;font-size:.88rem;white-space:pre;overflow-x:auto}.ds-cmd button{font-family:'Archivo Narrow',sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:.82rem;border:0;border-left:2px solid #2b1a12;background:#e39b45;color:#2b1a12;padding:0 1rem;min-width:5.2rem;cursor:pointer}.ds-cmd button:hover{background:#efb56d}.ds-cmd button:focus-visible{outline:3px solid #f6ead2;outline-offset:-4px}"
+    },
+    {
+      "name": "Specification Row",
+      "kind": "custom",
+      "description": "Ruled term and value row on the dark ground.",
+      "html": "<dl class=\"ds-spec\"><dt>Written in</dt><dd>Rust, edition 2024</dd><dt>Telemetry</dt><dd>None</dd></dl>",
+      "css": ".ds-spec{display:grid;grid-template-columns:9rem 1fr;margin:0;padding:1rem;background:#2b1a12;color:#f6ead2;border-top:1px solid #cdb995;font-variant-numeric:tabular-nums;font-family:Archivo,sans-serif}.ds-spec dt,.ds-spec dd{margin:0;padding:.8rem 0;border-bottom:1px solid rgba(246,234,210,.22)}.ds-spec dt{font-family:'Archivo Narrow',sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:.9rem;color:#e39b45;padding-top:.95rem}.ds-spec dd{font-weight:600}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Drawing Sheet",
+    "overview": "The landing page is a technical drawing of a moka pot, the product's own logo, taken apart so each part names a feature. The page is a sheet of crema-coloured paper ruled in espresso: a framed border, a title block under the hero, numbered callouts, hairline schedules. Nothing is hidden, which is the product's own claim, so the structure is drawn in plain sight rather than softened away.",
+    "keyCharacteristics": [
+      "Two grounds only: crema and espresso, switched by one .dark scope.",
+      "Ink-ruled structure: 2px espresso borders for frames and blocks, 1px for inner dividers.",
+      "Square everything; the only round shapes are the numbered callout keys.",
+      "Flat. No shadows, no gradients, no blur.",
+      "Weight 850 Archivo at tight tracking for every heading; Archivo Narrow uppercase for labels."
+    ],
+    "rules": [
+      { "name": "The Two-Grounds Rule", "body": "A section is either crema with espresso ink or espresso with cream ink. Never a third ground, never a tint between them.", "section": "colors" },
+      { "name": "The Ink Rule", "body": "All lines, borders and text derive from the current --ink; rules are drawn in ink, not in a separate grey.", "section": "colors" },
+      { "name": "The Inversion Rule", "body": "On hover the filled button empties to a transparent face with ink text and its own border.", "section": "colors" },
+      { "name": "The Heavy-and-Tight Rule", "body": "Headings are 850 with negative tracking and balanced wrapping; never a light or regular heading.", "section": "typography" },
+      { "name": "The Narrow-For-Annotation Rule", "body": "Archivo Narrow uppercase is for navigation, schedules and captions, not for decorative tags above headings.", "section": "typography" },
+      { "name": "The Flat-Sheet Rule", "body": "No box-shadow, no gradient, no blur anywhere on the landing.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do draw structure with 2px ink borders and 1px hairlines, in the current --ink.",
+      "Do keep every heading at weight 850 with negative tracking.",
+      "Do use --ground, --ink and --ink-soft so a section can flip to the dark ground by adding .dark.",
+      "Do mark states by inversion (fill to outline), not by colour change or shadow.",
+      "Do keep content visible without motion or JavaScript.",
+      "Do label what is not built as \"Not yet\", in plain words."
+    ],
+    "donts": [
+      "Don't add shadows, gradients, blur or rounded cards.",
+      "Don't introduce a third ground or an accent hue beyond the logo's amber.",
+      "Don't put Facet Brown ink on the dark ground or Cream Dim ink on crema; each ground has its own ink-soft.",
+      "Don't use Archivo Narrow at body size or for headings.",
+      "Don't invent social proof, counts or benchmarks; use the real screenshots and the specification."
+    ]
+  }
+}

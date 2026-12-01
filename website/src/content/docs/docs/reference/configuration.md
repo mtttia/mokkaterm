@@ -1,0 +1,86 @@
+---
+title: Configuration
+description: The config.toml file, with every section and key.
+sidebar:
+  order: 2
+---
+
+MokkaTerm reads `mokkaterm/config.toml` from the platform's configuration directory:
+
+- **macOS:** `~/Library/Application Support/mokkaterm/config.toml`
+- **Linux:** `$XDG_CONFIG_HOME/mokkaterm/config.toml`, or `~/.config/mokkaterm/config.toml` when `XDG_CONFIG_HOME` is not set.
+
+If the file does not exist the app uses defaults and does not create it. Loading **rejects unknown keys, invalid values and versions other than `1`**, and a configuration error stops startup. Changes made in Settings are validated and saved with an atomic replace.
+
+```toml
+version = 1
+# default_profile = "work"
+
+[appearance]
+language = "en"            # interface language: only en for now
+theme = "dark"             # system, dark, light
+dark_palette = "mokka"     # mokka, midnight, graphite, deep-sea, aubergine, dusk, ghostty
+light_palette = "latte"    # latte, cloud, paper, mist, sand, frost
+font_family = "auto"       # monospace Nerd Font if available
+font_size = 14.0           # 8.0 to 36.0
+background_opacity = 0.92  # 0.50 to 1.00
+
+[terminal]
+scrollback = 10000         # 0 to 10000 lines
+
+# Update check; the default (true) is not written to the file.
+# [updates]
+# check = false
+```
+
+## Shell and profiles
+
+```toml
+[shell]
+# program = "/bin/zsh"     # omitted: the default shell as a login shell
+# args = ["-i"]            # requires an explicit program
+# directory = "/existing/path"
+
+[shell.env]
+# EDITOR = "vim"
+
+[profiles.work]
+# program = "/bin/zsh"
+# args = ["-i"]
+# directory = "/existing/path"
+```
+
+Named profiles live in `[profiles.name]` and are selected with `default_profile`; without one the `[shell]` section is used. If you set `program`, add the options you want to `args`, including those for a login shell. `TERM` and `COLORTERM` are managed by MokkaTerm and cannot be overridden in `[shell.env]`.
+
+The shell gets `TERM=xterm-256color`, `COLORTERM=truecolor` and `TERM_PROGRAM=MokkaTerm`. If your shell has no `cls`, add `alias cls=clear` to its own configuration; MokkaTerm never adds aliases.
+
+## Custom themes
+
+The id is lowercase, with digits and `-`, and cannot equal a built-in theme. Use it as `dark_palette` or `light_palette` according to `mode`.
+
+```toml
+[themes.my-theme]
+name = "My theme"
+mode = "dark"             # dark, light
+background = "#1f130d"    # terminal background
+foreground = "#f0e2cf"    # terminal text
+cursor = "#e39b45"
+window = "#241810"        # settings and dialogs background
+bar = "#33241b"           # tab and status bars, cards
+muted = "#9a8a7a"         # secondary text
+selected = "#5b3d20"      # selected item
+accent = "#e39b45"        # primary colour
+border = "#4a3a2e"
+```
+
+Colours must be `#rrggbb`.
+
+## Shortcuts
+
+```toml
+[shortcuts]
+"tab.new" = "cmd+shift+n"
+"font.increase" = "cmd+="
+```
+
+Modifiers are `cmd`, `ctrl`, `alt` and `shift`; the key goes last, separated by `+`. Omitted actions keep their default. All ids are listed in [Shortcuts](../shortcuts/#action-ids-for-the-config-file).

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>MokkaTerm mark</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="Aroma_sinistro" data-name="Aroma sinistro" d="M449 259 C417 229 481 199 449 165" fill="none" stroke="#e39b45" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="Aroma_destro" data-name="Aroma destro" d="M521 251 C489 223 553 197 521 173" fill="none" stroke="#e39b45" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline id="Manico" points="623,393 723,405 699,547 605,535" fill="none" stroke="#f6ead2" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="Pomello" d="M469 279 L497 279 C503.627 279 509 284.373 509 291 L509 311 C509 317.627 503.627 323 497 323 L469 323 C462.373 323 457 317.627 457 311 L457 291 C457 284.373 462.373 279 469 279 Z" fill="#f6ead2"/>
+    <polygon id="Coperchio" points="337,347 629,347 597,313 369,313" fill="#f6ead2"/>
+    <polygon id="Raccoglitore" points="323,361 283,347 331,393 363,569 603,569 643,361" fill="#f6ead2"/>
+    <polygon id="Faccetta" points="575,361 643,361 603,569 551,569" fill="#c9a97a"/>
+    <path id="Giunto" d="M373 581 L593 581 C595.209 581 597 582.791 597 585 L597 599 C597 601.209 595.209 603 593 603 L373 603 C370.791 603 369 601.209 369 599 L369 585 C369 582.791 370.791 581 373 581 Z" fill="#f6ead2"/>
+    <path id="Caldaia" d="M311 867 L367 615 L599 615 L655 867 Z M393.367 675.247 C386.876 682.777 387.718 694.142 395.247 700.633 L437.432 737 L395.247 773.367 C387.718 779.858 386.876 791.223 393.367 798.753 C399.858 806.282 411.223 807.124 418.753 800.633 L476.753 750.633 C485.074 743.46 485.074 730.54 476.753 723.367 L418.753 673.367 C411.223 666.876 399.858 667.718 393.367 675.247 Z" fill="#f6ead2"/>
+    <polygon id="Faccetta_caldaia" data-name="Faccetta caldaia" points="559,615 599,615 655,867 613,867" fill="#c9a97a"/>
+    <path id="Cursore" d="M499 759 L561 759 C564.314 759 567 761.686 567 765 L567 787 C567 790.314 564.314 793 561 793 L499 793 C495.686 793 493 790.314 493 787 L493 765 C493 761.686 495.686 759 499 759 Z" fill="#e39b45"/>
+  </g>
+</svg>

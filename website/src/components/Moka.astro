@@ -1,0 +1,195 @@
+---
+// Exploded-view drawing of the MokkaTerm moka pot. Geometry comes from
+// assets/logo/mokkaterm-mark.svg; each part maps to one product feature.
+interface Props {
+  labels?: boolean;
+  viewBox?: string;
+  id?: string;
+}
+const { labels = false, viewBox = '230 -10 700 1110', id = 'moka' } = Astro.props;
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const leftLabels = [
+  { n: 2, part: 'lid', text: 'Tabs', y: 250, ax: 349 },
+  { n: 3, part: 'chamber', text: 'Panes', y: 430, ax: 346 },
+  { n: 5, part: 'boiler', text: 'Your shell', y: 945, ax: 342 },
+];
+const rightLabels = [
+  { n: 1, part: 'aroma', text: 'Themes', y: 62, ax: 536 },
+  { n: 4, part: 'filter', text: 'Paste filter', y: 690, ax: 566 },
+  { n: 6, part: 'handle', text: 'Keyboard modes', y: 440, ax: 808 },
+];
+---
+
+<svg
+  class="moka"
+  data-labels={labels ? 'on' : 'off'}
+  viewBox={labels ? '0 -10 1100 1110' : viewBox}
+  role="img"
+  aria-labelledby={`${id}-title`}
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <title id={`${id}-title`}>
+    Exploded view of a moka pot, whose parts stand for MokkaTerm's themes, tabs, panes, paste filter, shell and keyboard modes
+  </title>
+  <defs>
+    <pattern id={`${id}-hatch`} width="11" height="11" patternUnits="userSpaceOnUse" patternTransform="rotate(52)">
+      <line x1="0" y1="0" x2="0" y2="11" class="hatch-line"></line>
+    </pattern>
+  </defs>
+
+  <line class="axis" x1="483" y1="-10" x2="483" y2="1100"></line>
+
+  <g class="part" data-part="aroma" style="--oy:-150">
+    <path class="stroke wave" d="M449 259 C417 229 481 199 449 165"></path>
+    <path class="stroke wave" d="M521 251 C489 223 553 197 521 173"></path>
+  </g>
+
+  <g class="part" data-part="lid" style="--oy:-80">
+    <rect class="solid" x="457" y="279" width="52" height="44" rx="12"></rect>
+    <polygon class="solid" points="337,347 629,347 597,313 369,313"></polygon>
+    <polygon fill={`url(#${id}-hatch)`} points="567,313 597,313 629,347 587,347"></polygon>
+    <line class="stroke thin" x1="354" y1="330" x2="612" y2="330"></line>
+  </g>
+
+  <g class="part" data-part="chamber" style="--oy:-35">
+    <polygon class="solid" points="323,361 283,347 331,393 363,569 603,569 643,361"></polygon>
+    <polygon fill={`url(#${id}-hatch)`} points="575,361 643,361 603,569 551,569"></polygon>
+    <line class="stroke thin" x1="575" y1="361" x2="551" y2="569"></line>
+    <line class="stroke thin" x1="332" y1="400" x2="635" y2="400"></line>
+  </g>
+
+  <g class="part" data-part="handle" style="--ox:70; --oy:-35">
+    <polyline class="tube-outer" points="623,393 723,405 699,547 605,535"></polyline>
+    <polyline class="tube-inner" points="623,393 723,405 699,547 605,535"></polyline>
+  </g>
+
+  <g class="part" data-part="gasket" style="--oy:10">
+    <rect class="solid" x="369" y="581" width="228" height="22" rx="5"></rect>
+    <line class="stroke thin" x1="387" y1="592" x2="579" y2="592"></line>
+  </g>
+
+  <g class="part" data-part="filter" style="--oy:40">
+    <polygon class="solid" points="393,608 573,608 523,708 443,708"></polygon>
+    <rect class="solid" x="468" y="708" width="30" height="44"></rect>
+    <rect class="solid" x="385" y="596" width="196" height="12" rx="2"></rect>
+    {[405, 431, 457, 483, 509, 535, 561].map((x) => <circle class="hole" cx={x} cy="602" r="3"></circle>)}
+    {[0, 1, 2].map((i) => <line class="stroke thin" x1={440 + i * 22} y1={640 + i * 6} x2={526 - i * 22} y2={640 + i * 6}></line>)}
+  </g>
+
+  <g class="part" data-part="boiler" style="--oy:205">
+    <polygon class="solid" points="311,867 367,615 599,615 655,867"></polygon>
+    <polygon fill={`url(#${id}-hatch)`} points="559,615 599,615 655,867 613,867"></polygon>
+    <line class="stroke thin" x1="559" y1="615" x2="613" y2="867"></line>
+    <polyline class="stroke prompt" points="412,688 460,737 412,786"></polyline>
+    <rect class="ink-fill" x="493" y="759" width="74" height="34" rx="4"></rect>
+  </g>
+
+  {labels && (
+    <g class="labels">
+      {leftLabels.map((l) => (
+        <a class="lbl" href={`${base}#step-${l.part}`} data-part={l.part} aria-label={`${l.n}. ${l.text}`}>
+          <line class="leader" x1="252" y1={l.y} x2={l.ax} y2={l.y}></line>
+          <circle class="dot" cx={l.ax} cy={l.y} r="5"></circle>
+          <circle class="key" cx="235" cy={l.y} r="19"></circle>
+          <text class="key-n" x="235" y={l.y + 8} text-anchor="middle">{l.n}</text>
+          <text class="lbl-t" x="205" y={l.y + 9} text-anchor="end">{l.text}</text>
+        </a>
+      ))}
+      {rightLabels.map((l) => (
+        <a class="lbl" href={`${base}#step-${l.part}`} data-part={l.part} aria-label={`${l.n}. ${l.text}`}>
+          <line class="leader" x1={l.ax} y1={l.y} x2="826" y2={l.y}></line>
+          <circle class="dot" cx={l.ax} cy={l.y} r="5"></circle>
+          <circle class="key" cx="845" cy={l.y} r="19"></circle>
+          <text class="key-n" x="845" y={l.y + 8} text-anchor="middle">{l.n}</text>
+          <text class="lbl-t" x="878" y={l.y + 9}>{l.text}</text>
+        </a>
+      ))}
+    </g>
+  )}
+</svg>
+
+<style is:global>
+  @property --e {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 1;
+  }
+
+  .moka {
+    --e: 1;
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    color: var(--ink);
+  }
+  .moka .axis {
+    stroke: var(--ink);
+    stroke-width: 1.5;
+    stroke-dasharray: 22 7 3 7;
+    opacity: 0.55;
+  }
+  .moka .part {
+    transform: translate(calc(var(--ox, 0) * var(--e) * 1px), calc(var(--oy, 0) * var(--e) * 1px));
+    transition: opacity 0.45s var(--ease-out), translate 0.6s var(--ease-out);
+  }
+  .moka .solid { fill: var(--ground); stroke: var(--ink); stroke-width: 3.5; stroke-linejoin: round; }
+  .moka .stroke { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .moka .stroke.thin { stroke-width: 1.8; }
+  .moka .stroke.wave { stroke-width: 12; }
+  .moka .stroke.prompt { stroke-width: 22; stroke-linecap: square; stroke-linejoin: miter; }
+  .moka .hatch-line { stroke: var(--ink); stroke-width: 1.6; }
+  .moka .ink-fill, .moka .hole { fill: var(--ink); }
+  .moka .tube-outer { fill: none; stroke: var(--ink); stroke-width: 40; stroke-linejoin: round; stroke-linecap: round; }
+  .moka .tube-inner { fill: none; stroke: var(--ground); stroke-width: 29; stroke-linejoin: round; stroke-linecap: round; }
+
+  /* Isolation: hovering or focusing a callout dims the other parts. */
+  .moka:has(.lbl:hover, .lbl:focus-visible) .part { opacity: 0.22; }
+  .moka:has(.lbl[data-part='aroma']:is(:hover, :focus-visible)) .part[data-part='aroma'],
+  .moka:has(.lbl[data-part='lid']:is(:hover, :focus-visible)) .part[data-part='lid'],
+  .moka:has(.lbl[data-part='chamber']:is(:hover, :focus-visible)) .part[data-part='chamber'],
+  .moka:has(.lbl[data-part='filter']:is(:hover, :focus-visible)) .part[data-part='filter'],
+  .moka:has(.lbl[data-part='handle']:is(:hover, :focus-visible)) .part[data-part='handle'],
+  .moka:has(.lbl[data-part='boiler']:is(:hover, :focus-visible)) .part[data-part='boiler'],
+  .moka:has(.lbl[data-part='boiler']:is(:hover, :focus-visible)) .part[data-part='gasket'] { opacity: 1; }
+
+  /* Callouts */
+  .moka .leader { stroke: var(--ink); stroke-width: 1.8; }
+  .moka .dot { fill: var(--ink); }
+  .moka .key { fill: var(--ink); }
+  .moka .key-n { fill: var(--ground); font: 700 24px 'Archivo Narrow', sans-serif; }
+  .moka .lbl-t { fill: var(--ink); font: 700 30px 'Archivo Narrow', sans-serif; letter-spacing: 0.01em; }
+  .moka .lbl { cursor: pointer; outline: none; }
+  .moka .lbl:hover .lbl-t, .moka .lbl:focus-visible .lbl-t { text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 2px; }
+  .moka .lbl:focus-visible .key { stroke: var(--ink); stroke-width: 3; paint-order: stroke; }
+
+  /* Anatomy: the active step isolates its part. */
+  .anatomy[data-step] .moka .part { opacity: 0.2; }
+  .anatomy[data-step='aroma'] .moka .part[data-part='aroma'],
+  .anatomy[data-step='lid'] .moka .part[data-part='lid'],
+  .anatomy[data-step='chamber'] .moka .part[data-part='chamber'],
+  .anatomy[data-step='filter'] .moka .part[data-part='filter'],
+  .anatomy[data-step='handle'] .moka .part[data-part='handle'],
+  .anatomy[data-step='boiler'] .moka .part[data-part='boiler'],
+  .anatomy[data-step='boiler'] .moka .part[data-part='gasket'],
+  .anatomy[data-step='intro'] .moka .part { opacity: 1; }
+
+  /* The one authored moment: the pot comes apart on load. */
+  @keyframes explode {
+    from { --e: 0; }
+    to { --e: 1; }
+  }
+  @keyframes callouts-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hero .moka { animation: explode 1.7s 0.25s var(--ease-out) both; }
+    .hero .moka .labels { animation: callouts-in 0.6s 1.5s var(--ease-out) both; }
+  }
+
+  @media (max-width: 760px) {
+    .moka[data-labels='on'] .labels { display: none; }
+  }
+</style>
