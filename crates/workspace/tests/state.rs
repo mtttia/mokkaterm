@@ -359,3 +359,63 @@ fn reorienting_panes_preserves_descriptors_and_rejects_invalid_targets() -> anyh
     assert_eq!(layout, before);
     Ok(())
 }
+#[test]
+fn joining_layouts_keeps_every_pane_and_rejects_collisions() -> anyhow::Result<()> {
+    let mut target = pane(1);
+    target.split(
+        PaneId(1),
+        Axis::Vertical,
+        0.5,
+        PaneId(2),
+        SessionId(2),
+        SessionDescriptor::default(),
+    )?;
+    assert_eq!(target.pane_count(), 2);
+
+    // The joined layout lands on the requested side, with its internal split intact.
+    let mut other = pane(3);
+    other.split(
+        PaneId(3),
+        Axis::Horizontal,
+        0.3,
+        PaneId(4),
+        SessionId(4),
+        SessionDescriptor::default(),
+    )?;
+    let mut after = target.clone();
+    after.join(other.clone(), Axis::Horizontal, 0.5, false)?;
+    assert_eq!(after.pane_count(), 4);
+    let order: Vec<_> = after
+        .placements(200, 100, 1, 1)?
+        .iter()
+        .map(|p| p.pane)
+        .collect();
+    assert_eq!(order, [PaneId(1), PaneId(2), PaneId(3), PaneId(4)]);
+    assert_eq!(after.first_pane(), PaneId(1));
+
+    let mut before = target.clone();
+    before.join(other, Axis::Horizontal, 0.5, true)?;
+    assert_eq!(before.first_pane(), PaneId(3));
+    assert_eq!(before.pane_count(), 4);
+
+    // Colliding ids or an invalid ratio leave the layout untouched.
+    let snapshot = target.clone();
+    assert!(target.join(pane(2), Axis::Horizontal, 0.5, false).is_err());
+    assert!(
+        target
+            .join(
+                Layout::Pane {
+                    pane_id: PaneId(9),
+                    session_id: SessionId(1),
+                    session: SessionDescriptor::default(),
+                },
+                Axis::Horizontal,
+                0.5,
+                false
+            )
+            .is_err()
+    );
+    assert!(target.join(pane(9), Axis::Horizontal, 1.0, false).is_err());
+    assert_eq!(target, snapshot);
+    Ok(())
+}

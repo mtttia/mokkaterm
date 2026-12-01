@@ -55,7 +55,7 @@ Colori: espresso `#2B1A12`, faccetta `#4A2F22`, crema `#E39B45`. Il logo non è 
 
 - Creazione, chiusura, rinomina, riordino e selezione delle tab. La barra scorre orizzontalmente; su macOS è integrata nella barra del titolo e, in fullscreen con una sola tab, viene nascosta; l'app registra un menu nativo con «Quit MokkaTerm» (⌘Q). Le tab hanno un contatore globale (Terminal 1, 2, …) e ogni tab ha un proprio contatore dei pannelli (Pane 1, 2, 3, … che riparte da 1 in ogni tab). Su Linux compare con almeno due tab.
 - Split ricorsivi affiancati o sovrapposti. Ogni pannello mantiene la propria shell, il PTY e lo stato terminale; i pannelli non visibili continuano a ricevere output mentre l'app è aperta.
-- Focus, spostamento, ridimensionamento, chiusura, rinomina e massimizzazione temporanea dei pannelli. Un pannello può essere spostato in una nuova tab. Quando la tab contiene un solo pannello, la sua intestazione è nascosta.
+- Focus, spostamento, ridimensionamento, chiusura, rinomina e massimizzazione temporanea dei pannelli. Un pannello può essere spostato in una nuova tab; viceversa una tab intera può essere convertita in pannelli della tab a sinistra o a destra (il suo layout si affianca a quello della tab vicina, con le sessioni ancora attive e il focus sul pannello che lo aveva). Quando la tab contiene un solo pannello, la sua intestazione è nascosta.
 - Le dimensioni del pannello vengono tradotte in righe e colonne e propagate al PTY. Quando una sessione termina, il pannello viene rimosso; se era l'ultimo della tab, si chiude anche la tab.
 - La chiusura di una tab o di un pannello chiede conferma solo quando sono individuati processi attivi o non è possibile verificare lo stato; se la shell è inattiva si chiude subito.
 
@@ -67,7 +67,7 @@ La verifica dei processi è una fotografia dello stato al momento del controllo:
 - Il tema è globale: cambia colori di terminale, barra delle tab, barra di stato, impostazioni e finestre di dialogo (sfondo, testo, colore primario, bordi). Il tema predefinito è **Mokka**, in tonalità caffè e crema ispirate al logo. Modalità chiara, scura o legata all'aspetto del sistema; sette temi scuri — Mokka, Midnight, Graphite, Deep sea, Aubergine, Dusk e Ghostty — e sei chiari — Latte, Cloud, Paper, Mist, Sand e Frost. Puoi scegliere un tema chiaro e uno scuro preferiti, e creare i tuoi con l'editor dei temi.
 - Opacità dello sfondo regolabile dalle impostazioni, da **50% a 100%**; il valore predefinito è **92%**. La visibilità dell'effetto dipende dal sistema e da ciò che si trova dietro la finestra.
 - Font e dimensione del testo configurabili nel file TOML; la dimensione si cambia anche a runtime con `Cmd-+` / `Cmd--` o dal menu RESIZE. I preset modificano sfondo, testo predefinito e cursore del terminale e, da questi, i colori di tutta l'interfaccia; Ghostty imposta anche la propria palette ANSI, che può essere modificata dalle sequenze del terminale.
-- Barra inferiore con modalità TAB, PANE e RESIZE. I comandi e le singole direzioni sono cliccabili e disponibili anche da tastiera. In modalità TAB le frecce `←` / `→` cambiano tab senza uscire dal menu; in modalità PANE e RESIZE le frecce e `h`, `j`, `k`, `l` si possono ripetere. Si esce con `Esc`, con `Invio` o con un altro comando.
+- Barra inferiore con modalità TAB, PANE e RESIZE. I comandi e le singole direzioni sono cliccabili e disponibili anche da tastiera. In modalità TAB le frecce `←` / `→` cambiano tab e `h` / `l` le spostano a sinistra / a destra, senza uscire dal menu; in modalità PANE e RESIZE le frecce e `h`, `j`, `k`, `l` si possono ripetere. Si esce con `Esc`, con `Invio` o con un altro comando.
 - Impostazioni raggiungibili dall'icona in basso a destra o dalla scorciatoia di piattaforma, in due schermate. Le scelte vengono salvate nella configurazione.
   - **Theme:** modalità (System, Light, Dark), tema chiaro e tema scuro preferiti, opacità dello sfondo e **theme editor**. L'editor crea un tema nuovo, duplica uno esistente o modifica i tuoi temi: si dà un nome, si sceglie la famiglia (chiaro o scuro) e si imposta ciascuno dei nove colori — sfondo, testo e cursore del terminale, sfondo della finestra, barre, testo secondario, selezione, colore primario e bordi — con un campo esadecimale o con i cursori di tonalità, saturazione e luminosità, vedendo subito l'anteprima. I temi predefiniti non si modificano: si duplicano.
   - **Shortcuts:** elenco di tutte le combinazioni, divise per gruppo, con **ricerca** (per nome, tasti o gruppo). Per cambiarne una clicca la combinazione e premi i nuovi tasti: `Esc` annulla. La nuova combinazione deve includere `Cmd`, `Ctrl` o `Alt` e non può essere già usata da un'altra azione. **Reset** riporta una scorciatoia al valore predefinito, **Reset all** le azzera tutte. Le scorciatoie fisse (copia, incolla, storico, parola e uscita dai menu) sono elencate ma non modificabili.
@@ -130,11 +130,11 @@ La barra mostra le azioni disponibili. Su macOS premi `Option-T`, `Option-P` o `
 
 | Modalità | Comandi |
 | --- | --- |
-| **TAB** | `n` nuova tab; `←` / `→` cambia tab e resta nel menu; `x` chiudi; `r` rinomina. |
+| **TAB** | `n` nuova tab; `←` / `→` cambia tab e resta nel menu; `h` / `l` sposta la tab a sinistra / a destra e resta nel menu; `[` / `]` converte la tab in pannelli della tab a sinistra / a destra; `x` chiudi; `r` rinomina. |
 | **PANE** | `n` nuovo pannello sotto quello attivo; frecce per spostarlo; `h` / `j` / `k` / `l` per spostare il focus a sinistra / in basso / in alto / a destra; `x` chiudi; `c` rinomina. |
 | **RESIZE** | Le frecce espandono il bordo nella direzione indicata; `h` / `j` / `k` / `l` riducono rispettivamente il bordo sinistro / inferiore / superiore / destro. Se non esiste uno split su quel bordo, il layout resta invariato. `+` ingrandisce e `-` riduce il font (da 8 a 36 punti, un punto per volta); il valore viene salvato nella configurazione e vale per tutti i pannelli. |
 
-Le azioni direzionali di PANE e RESIZE e i tasti `+` / `-` di RESIZE restano attivi e ripetibili, così come `←` / `→` in TAB; le altre azioni riconosciute escono dalla modalità. `Esc` o `Invio` chiudono qualsiasi modalità. Nella rinomina `Invio` conferma e `Esc` annulla; un nome vuoto conserva quello attuale. Le combinazioni `Ctrl-T`, `Ctrl-P` e `Ctrl-N` restano disponibili alla shell.
+Le azioni direzionali di PANE e RESIZE e i tasti `+` / `-` di RESIZE restano attivi e ripetibili, così come `←` / `→` e `h` / `l` in TAB; le altre azioni riconosciute escono dalla modalità. `Esc` o `Invio` chiudono qualsiasi modalità. Nella rinomina `Invio` conferma e `Esc` annulla; un nome vuoto conserva quello attuale. Le combinazioni `Ctrl-T`, `Ctrl-P` e `Ctrl-N` restano disponibili alla shell.
 
 ### Scorciatoie principali
 
@@ -146,6 +146,7 @@ La tabella riporta i valori predefiniti.
 | Chiudi tab | `Cmd-W` | `Ctrl-Shift-W` |
 | Rinomina tab | `Cmd-Shift-R` | `Ctrl-Shift-R` |
 | Riordina tab | `Cmd-Option-Shift-PageUp` / `PageDown` | `Ctrl-Alt-Shift-PageUp` / `PageDown` |
+| Converti tab in pannelli della tab a sinistra / destra | `Cmd-Option-Shift-[` / `]` | `Ctrl-Alt-Shift-[` / `]` |
 | Tab successiva / precedente | `Ctrl-Tab` / `Ctrl-Shift-Tab`; `Cmd-Shift-]` / `Cmd-Shift-[` | `Ctrl-Tab` / `Ctrl-Shift-Tab` |
 | Dividi affiancato | `Cmd-D` | `Ctrl-Shift-D` |
 | Dividi sopra e sotto | `Cmd-Shift-D` | `Ctrl-Alt-Shift-D` |
@@ -222,7 +223,7 @@ scrollback = 10000          # da 0 a 10000 righe
 # directory = "/percorso/esistente"
 ```
 
-Id delle azioni per `[shortcuts]`: `tab.new`, `tab.close`, `tab.rename`, `tab.next`, `tab.previous`, `tab.move_left`, `tab.move_right`, `pane.split_horizontal`, `pane.split_vertical`, `pane.close`, `pane.maximize`, `pane.to_new_tab`, `pane.next`, `pane.previous`, `pane.move_next`, `pane.move_previous`, `pane.grow`, `pane.shrink`, `mode.tab`, `mode.pane`, `mode.resize`, `font.increase`, `font.decrease`, `settings`. Il valore sostituisce tutte le combinazioni predefinite dell'azione; la schermata **Shortcuts** delle impostazioni li scrive per te.
+Id delle azioni per `[shortcuts]`: `tab.new`, `tab.close`, `tab.rename`, `tab.next`, `tab.previous`, `tab.move_left`, `tab.move_right`, `tab.to_pane_left`, `tab.to_pane_right`, `pane.split_horizontal`, `pane.split_vertical`, `pane.close`, `pane.maximize`, `pane.to_new_tab`, `pane.next`, `pane.previous`, `pane.move_next`, `pane.move_previous`, `pane.grow`, `pane.shrink`, `mode.tab`, `mode.pane`, `mode.resize`, `font.increase`, `font.decrease`, `settings`. Il valore sostituisce tutte le combinazioni predefinite dell'azione; la schermata **Shortcuts** delle impostazioni li scrive per te.
 
 I profili nominati si definiscono in `[profiles.nome]` e si selezionano con `default_profile`; senza un profilo selezionato viene usata la sezione `[shell]`. Se specifichi `program`, aggiungi ad `args` le opzioni desiderate, comprese quelle per una login shell. `TERM` e `COLORTERM` sono gestite da MokkaTerm e non possono essere sovrascritte in `[shell.env]`.
 

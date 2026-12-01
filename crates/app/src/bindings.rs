@@ -24,6 +24,8 @@ pub enum GlobalShortcut {
     RenameTab,
     MoveTabLeft,
     MoveTabRight,
+    TabToPaneLeft,
+    TabToPaneRight,
     TogglePaneMaximize,
     PaneToNewTab,
     ModeTab,
@@ -34,7 +36,7 @@ pub enum GlobalShortcut {
 }
 
 /// Every action with its configuration id.
-const IDS: [(GlobalShortcut, &str); 24] = [
+const IDS: [(GlobalShortcut, &str); 26] = [
     (GlobalShortcut::NewTab, "tab.new"),
     (GlobalShortcut::CloseTab, "tab.close"),
     (GlobalShortcut::RenameTab, "tab.rename"),
@@ -42,6 +44,8 @@ const IDS: [(GlobalShortcut, &str); 24] = [
     (GlobalShortcut::PreviousTab, "tab.previous"),
     (GlobalShortcut::MoveTabLeft, "tab.move_left"),
     (GlobalShortcut::MoveTabRight, "tab.move_right"),
+    (GlobalShortcut::TabToPaneLeft, "tab.to_pane_left"),
+    (GlobalShortcut::TabToPaneRight, "tab.to_pane_right"),
     (GlobalShortcut::SplitHorizontal, "pane.split_horizontal"),
     (GlobalShortcut::SplitVertical, "pane.split_vertical"),
     (GlobalShortcut::ClosePane, "pane.close"),

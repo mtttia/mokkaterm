@@ -266,6 +266,18 @@ pub const ACTIONS: &[ActionSpec] = &[
         ["ctrl+alt+shift+pagedown"]
     ),
     action!(
+        "tab.to_pane_left",
+        GROUP_TAB,
+        ["cmd+alt+shift+["],
+        ["ctrl+alt+shift+["]
+    ),
+    action!(
+        "tab.to_pane_right",
+        GROUP_TAB,
+        ["cmd+alt+shift+]"],
+        ["ctrl+alt+shift+]"]
+    ),
+    action!(
         "pane.split_horizontal",
         GROUP_PANE,
         ["cmd+d"],

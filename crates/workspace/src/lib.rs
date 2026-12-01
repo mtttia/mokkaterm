@@ -378,6 +378,38 @@ impl Layout {
             }
         }
     }
+    /// Number of panes (leaves) in the layout.
+    pub fn pane_count(&self) -> usize {
+        match self {
+            Self::Pane { .. } => 1,
+            Self::Split { first, second, .. } => first.pane_count() + second.pane_count(),
+        }
+    }
+    /// Join another layout to this one under a new root split, e.g. when a
+    /// whole tab becomes part of another tab. `other` takes the first side
+    /// when `other_first` is set, otherwise the second. Pane and session ids
+    /// must not collide and the result must stay within the layout limits;
+    /// the layout is unchanged on error.
+    pub fn join(&mut self, other: Layout, axis: Axis, ratio: f32, other_first: bool) -> Result<()> {
+        ensure!(
+            ratio.is_finite() && ratio > 0.0 && ratio < 1.0,
+            "split ratio must be finite and between 0 and 1"
+        );
+        let (first, second) = if other_first {
+            (other, self.clone())
+        } else {
+            (self.clone(), other)
+        };
+        let candidate = Layout::Split {
+            axis,
+            ratio,
+            first: Box::new(first),
+            second: Box::new(second),
+        };
+        candidate.validate_node(0, &mut 0, &mut HashSet::new(), &mut HashSet::new())?;
+        *self = candidate;
+        Ok(())
+    }
     pub fn first_pane(&self) -> PaneId {
         match self {
             Self::Pane { pane_id, .. } => *pane_id,

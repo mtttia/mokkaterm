@@ -1398,12 +1398,38 @@ enum CommandMode {
     Resize,
 }
 
+/// Which neighbour a tab command acts on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Side {
+    Left,
+    Right,
+}
+/// Index of the tab next to `index` on `side`, if there is one (no wrapping).
+fn neighbor_tab(index: usize, len: usize, side: Side) -> Option<usize> {
+    match side {
+        Side::Left => index.checked_sub(1),
+        Side::Right => Some(index + 1).filter(|next| *next < len),
+    }
+    .filter(|_| index < len)
+}
+/// Index of the merged tab once the tab at `source` was merged into `target`
+/// and removed from the bar.
+fn active_index_after_merging_tab(source: usize, target: usize) -> usize {
+    if target < source { target } else { source }
+}
+/// Root split ratio giving every pane of a merged tab the same share of space.
+fn merge_ratio(first_panes: usize, second_panes: usize) -> f32 {
+    (first_panes as f32 / (first_panes + second_panes).max(1) as f32).clamp(0.2, 0.8)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ModeAction {
     Exit,
     NewTab,
     PreviousTab,
     NextTab,
+    MoveTab(Side),
+    TabToPane(Side),
     CloseTab,
     RenameTab,
     NewPane,
@@ -1426,6 +1452,10 @@ fn mode_action(mode: CommandMode, key: &gpui::Keystroke) -> Option<ModeAction> {
         (CommandMode::Tab, "n") => Some(ModeAction::NewTab),
         (CommandMode::Tab, "left") => Some(ModeAction::PreviousTab),
         (CommandMode::Tab, "right") => Some(ModeAction::NextTab),
+        (CommandMode::Tab, "h") => Some(ModeAction::MoveTab(Side::Left)),
+        (CommandMode::Tab, "l") => Some(ModeAction::MoveTab(Side::Right)),
+        (CommandMode::Tab, "[") => Some(ModeAction::TabToPane(Side::Left)),
+        (CommandMode::Tab, "]") => Some(ModeAction::TabToPane(Side::Right)),
         (CommandMode::Tab, "x") => Some(ModeAction::CloseTab),
         (CommandMode::Tab, "r") => Some(ModeAction::RenameTab),
         (CommandMode::Pane, "n") => Some(ModeAction::NewPane),
@@ -1460,6 +1490,7 @@ fn take_mode_action(mode: &mut CommandMode, key: &gpui::Keystroke) -> Option<Mod
         action,
         ModeAction::PreviousTab
             | ModeAction::NextTab
+            | ModeAction::MoveTab(_)
             | ModeAction::Move(_)
             | ModeAction::Focus(_)
             | ModeAction::Resize(_, _)
@@ -1509,6 +1540,18 @@ impl Tab {
                 )],
             )
         })
+    }
+    /// Take over every pane of `other`, whose layout was already joined into
+    /// `layout`. The pane that was focused in `other` stays focused.
+    fn absorb(&mut self, other: Tab, layout: Layout) {
+        for pane in other.pane_order() {
+            self.assign_pane_number(pane);
+        }
+        self.layout = layout;
+        self.focused = other.focused;
+        self.maximized = false;
+        self.panes.extend(other.panes);
+        self.pane_names.extend(other.pane_names);
     }
     fn pane_order(&self) -> Vec<PaneId> {
         fn visit(layout: &Layout, out: &mut Vec<PaneId>) {
@@ -1892,6 +1935,8 @@ impl Root {
                 self.select_tab((self.active + 1) % self.tabs.len(), window, cx)
             }
             ModeAction::PreviousTab | ModeAction::NextTab => {}
+            ModeAction::MoveTab(side) => self.move_tab(side, window, cx),
+            ModeAction::TabToPane(side) => self.tab_into_neighbor(side, window, cx),
             ModeAction::CloseTab => self.close_tab(self.active, window, cx),
             ModeAction::RenameTab => {
                 if let Some(tab) = self.tabs.get(self.active) {
@@ -2198,6 +2243,58 @@ impl Root {
             pane_numbers: [(pane, 1)].into(),
         });
         self.active = self.tabs.len() - 1;
+        self.focus_active(window, cx);
+        cx.notify();
+    }
+    /// Swap the active tab with its neighbour; the tab stays active.
+    fn move_tab(&mut self, side: Side, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(target) = neighbor_tab(self.active, self.tabs.len(), side) else {
+            return;
+        };
+        self.tabs.swap(self.active, target);
+        self.active = target;
+        self.tab_scroll.scroll_to_item(target);
+        self.focus_active(window, cx);
+        cx.notify();
+    }
+    /// Turn the active tab into panes of the neighbouring tab: its whole
+    /// layout is placed beside the neighbour's, on the side it came from, and
+    /// the sessions keep running.
+    fn tab_into_neighbor(&mut self, side: Side, window: &mut Window, cx: &mut Context<Self>) {
+        let source = self.active;
+        let Some(target) = neighbor_tab(source, self.tabs.len(), side) else {
+            return;
+        };
+        if self.settings
+            || self.closing_tabs.contains(&self.tabs[source].id)
+            || self.closing_tabs.contains(&self.tabs[target].id)
+        {
+            return;
+        }
+        // The merged tab comes after the left neighbour and before the right one.
+        let moved_first = side == Side::Right;
+        let moved = &self.tabs[source];
+        let host = &self.tabs[target];
+        let (moved_panes, host_panes) = (moved.layout.pane_count(), host.layout.pane_count());
+        let mut layout = host.layout.clone();
+        let ratio = if moved_first {
+            merge_ratio(moved_panes, host_panes)
+        } else {
+            merge_ratio(host_panes, moved_panes)
+        };
+        if let Err(error) = layout.join(moved.layout.clone(), Axis::Horizontal, ratio, moved_first)
+        {
+            self.error = Some(tr("error.move_pane", &[("error", &format!("{error:#}"))]));
+            cx.notify();
+            return;
+        }
+        let moved = self.tabs.remove(source);
+        self.tabs[if target > source { target - 1 } else { target }].absorb(moved, layout);
+        self.active = active_index_after_merging_tab(source, target);
+        self.rename_tab = None;
+        self.rename_pane = None;
+        self.mode = CommandMode::Normal;
+        self.tab_scroll.scroll_to_item(self.active);
         self.focus_active(window, cx);
         cx.notify();
     }
@@ -2671,19 +2768,21 @@ impl Root {
                     cx.notify();
                 }
             }
-            GlobalShortcut::MoveTabLeft if !self.settings && self.active > 0 => {
-                self.tabs.swap(self.active, self.active - 1);
-                self.active -= 1;
-                cx.notify();
+            GlobalShortcut::MoveTabLeft if !self.settings => self.move_tab(Side::Left, window, cx),
+            GlobalShortcut::MoveTabRight if !self.settings => {
+                self.move_tab(Side::Right, window, cx)
             }
-            GlobalShortcut::MoveTabRight if !self.settings && self.active + 1 < self.tabs.len() => {
-                self.tabs.swap(self.active, self.active + 1);
-                self.active += 1;
-                cx.notify();
+            GlobalShortcut::TabToPaneLeft if !self.settings => {
+                self.tab_into_neighbor(Side::Left, window, cx)
+            }
+            GlobalShortcut::TabToPaneRight if !self.settings => {
+                self.tab_into_neighbor(Side::Right, window, cx)
             }
             GlobalShortcut::RenameTab
             | GlobalShortcut::MoveTabLeft
             | GlobalShortcut::MoveTabRight
+            | GlobalShortcut::TabToPaneLeft
+            | GlobalShortcut::TabToPaneRight
             | GlobalShortcut::ModeTab
             | GlobalShortcut::ModePane
             | GlobalShortcut::ModeResize => {}
@@ -3007,6 +3106,12 @@ impl Render for Root {
                     ("", t("status.switch"), None),
                     ("←", "", Some(Key("left"))),
                     ("→", "", Some(Key("right"))),
+                    ("", t("status.move_tab"), None),
+                    ("h←", "", Some(Key("h"))),
+                    ("l→", "", Some(Key("l"))),
+                    ("", t("status.tab_to_pane"), None),
+                    ("[←", "", Some(Key("["))),
+                    ("]→", "", Some(Key("]"))),
                     ("x", t("status.close"), Some(Key("x"))),
                     ("r", t("status.rename"), Some(Key("r"))),
                     ("Esc / Enter", t("status.exit"), Some(Key("escape"))),
@@ -3401,6 +3506,46 @@ mod tests {
         assert_eq!(active_index_after_removing_tab(2, 2, 2), Some(1));
     }
     #[test]
+    fn tab_neighbors_and_merge_bookkeeping() {
+        assert_eq!(neighbor_tab(0, 3, Side::Left), None);
+        assert_eq!(neighbor_tab(1, 3, Side::Left), Some(0));
+        assert_eq!(neighbor_tab(1, 3, Side::Right), Some(2));
+        assert_eq!(neighbor_tab(2, 3, Side::Right), None);
+        assert_eq!(neighbor_tab(0, 1, Side::Right), None);
+        assert_eq!(neighbor_tab(0, 0, Side::Left), None);
+        assert_eq!(neighbor_tab(5, 3, Side::Left), None);
+        // Merging into the left neighbour: it keeps its index; into the right
+        // one: the removed source frees its index for the merged tab.
+        assert_eq!(active_index_after_merging_tab(2, 1), 1);
+        assert_eq!(active_index_after_merging_tab(1, 2), 1);
+        assert_eq!(active_index_after_merging_tab(0, 1), 0);
+        assert_eq!(merge_ratio(1, 1), 0.5);
+        assert_eq!(merge_ratio(3, 1), 0.75);
+        assert_eq!(merge_ratio(1, 30), 0.2);
+        assert_eq!(merge_ratio(30, 1), 0.8);
+    }
+    #[test]
+    fn tab_move_keys_repeat_but_merging_leaves_the_menu() {
+        let key = |name: &str| gpui::Keystroke {
+            key: name.into(),
+            ..Default::default()
+        };
+        let mut mode = CommandMode::Tab;
+        assert_eq!(
+            take_mode_action(&mut mode, &key("l")),
+            Some(ModeAction::MoveTab(Side::Right))
+        );
+        assert_eq!(mode, CommandMode::Tab);
+        assert_eq!(
+            take_mode_action(&mut mode, &key("[")),
+            Some(ModeAction::TabToPane(Side::Left))
+        );
+        assert_eq!(mode, CommandMode::Normal);
+        // Other menus do not react to the tab keys.
+        assert_eq!(mode_action(CommandMode::Resize, &key("[")), None);
+        assert_eq!(mode_action(CommandMode::Pane, &key("]")), None);
+    }
+    #[test]
     fn modal_keybindings_are_isolated_and_directional() {
         let key = |name: &str| gpui::Keystroke {
             key: name.into(),
@@ -3412,6 +3557,10 @@ mod tests {
             (CommandMode::Tab, "right", ModeAction::NextTab),
             (CommandMode::Tab, "x", ModeAction::CloseTab),
             (CommandMode::Tab, "r", ModeAction::RenameTab),
+            (CommandMode::Tab, "h", ModeAction::MoveTab(Side::Left)),
+            (CommandMode::Tab, "l", ModeAction::MoveTab(Side::Right)),
+            (CommandMode::Tab, "[", ModeAction::TabToPane(Side::Left)),
+            (CommandMode::Tab, "]", ModeAction::TabToPane(Side::Right)),
             (CommandMode::Pane, "n", ModeAction::NewPane),
             (CommandMode::Pane, "x", ModeAction::ClosePane),
             (CommandMode::Pane, "c", ModeAction::RenamePane),
