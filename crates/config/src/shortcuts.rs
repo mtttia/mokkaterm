@@ -268,14 +268,14 @@ pub const ACTIONS: &[ActionSpec] = &[
     action!(
         "tab.to_pane_left",
         GROUP_TAB,
-        ["cmd+alt+shift+["],
-        ["ctrl+alt+shift+["]
+        ["cmd+alt+shift+j"],
+        ["ctrl+alt+shift+j"]
     ),
     action!(
         "tab.to_pane_right",
         GROUP_TAB,
-        ["cmd+alt+shift+]"],
-        ["ctrl+alt+shift+]"]
+        ["cmd+alt+shift+k"],
+        ["ctrl+alt+shift+k"]
     ),
     action!(
         "pane.split_horizontal",

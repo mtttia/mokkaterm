@@ -1460,6 +1460,7 @@ enum ModeAction {
     Move(Direction),
     ClosePane,
     RenamePane,
+    PaneToTab,
     Resize(Direction, bool),
     FontIncrease,
     FontDecrease,
@@ -1477,13 +1478,14 @@ fn mode_action(mode: CommandMode, key: &gpui::Keystroke) -> Option<ModeAction> {
         (CommandMode::Tab, "right") => Some(ModeAction::NextTab),
         (CommandMode::Tab, "h") => Some(ModeAction::MoveTab(Side::Left)),
         (CommandMode::Tab, "l") => Some(ModeAction::MoveTab(Side::Right)),
-        (CommandMode::Tab, "[") => Some(ModeAction::TabToPane(Side::Left)),
-        (CommandMode::Tab, "]") => Some(ModeAction::TabToPane(Side::Right)),
+        (CommandMode::Tab, "j") => Some(ModeAction::TabToPane(Side::Left)),
+        (CommandMode::Tab, "k") => Some(ModeAction::TabToPane(Side::Right)),
         (CommandMode::Tab, "x") => Some(ModeAction::CloseTab),
         (CommandMode::Tab, "r") => Some(ModeAction::RenameTab),
         (CommandMode::Pane, "n") => Some(ModeAction::NewPane),
         (CommandMode::Pane, "x") => Some(ModeAction::ClosePane),
         (CommandMode::Pane, "c") => Some(ModeAction::RenamePane),
+        (CommandMode::Pane, "t") => Some(ModeAction::PaneToTab),
         (CommandMode::Pane, "left") => Some(ModeAction::Move(Direction::Left)),
         (CommandMode::Pane, "right") => Some(ModeAction::Move(Direction::Right)),
         (CommandMode::Pane, "up") => Some(ModeAction::Move(Direction::Up)),
@@ -2005,6 +2007,7 @@ impl Root {
                 }
             }
             ModeAction::ClosePane => self.close_pane(window, cx),
+            ModeAction::PaneToTab => self.pane_to_new_tab(window, cx),
             ModeAction::RenamePane => {
                 if let Some(tab) = self.tabs.get(self.active) {
                     let pane = tab.focused;
@@ -3133,8 +3136,8 @@ impl Render for Root {
                     ("h←", "", Some(Key("h"))),
                     ("l→", "", Some(Key("l"))),
                     ("", t("status.tab_to_pane"), None),
-                    ("[←", "", Some(Key("["))),
-                    ("]→", "", Some(Key("]"))),
+                    ("j←", "", Some(Key("j"))),
+                    ("k→", "", Some(Key("k"))),
                     ("x", t("status.close"), Some(Key("x"))),
                     ("r", t("status.rename"), Some(Key("r"))),
                     ("Esc / Enter", t("status.exit"), Some(Key("escape"))),
@@ -3154,6 +3157,7 @@ impl Render for Root {
                     ("l→", "", Some(Key("l"))),
                     ("x", t("status.close"), Some(Key("x"))),
                     ("c", t("status.rename"), Some(Key("c"))),
+                    ("t", t("status.to_tab"), Some(Key("t"))),
                     ("Esc / Enter", t("status.exit"), Some(Key("escape"))),
                 ]),
                 CommandMode::Resize => controls.extend([
@@ -3560,13 +3564,19 @@ mod tests {
         );
         assert_eq!(mode, CommandMode::Tab);
         assert_eq!(
-            take_mode_action(&mut mode, &key("[")),
+            take_mode_action(&mut mode, &key("j")),
             Some(ModeAction::TabToPane(Side::Left))
         );
         assert_eq!(mode, CommandMode::Normal);
-        // Other menus do not react to the tab keys.
-        assert_eq!(mode_action(CommandMode::Resize, &key("[")), None);
-        assert_eq!(mode_action(CommandMode::Pane, &key("]")), None);
+        // j / k keep their own meaning in the other menus.
+        assert_eq!(
+            mode_action(CommandMode::Resize, &key("j")),
+            Some(ModeAction::Resize(Direction::Down, false))
+        );
+        assert_eq!(
+            mode_action(CommandMode::Pane, &key("k")),
+            Some(ModeAction::Focus(Direction::Up))
+        );
     }
     #[test]
     fn modal_keybindings_are_isolated_and_directional() {
@@ -3582,11 +3592,12 @@ mod tests {
             (CommandMode::Tab, "r", ModeAction::RenameTab),
             (CommandMode::Tab, "h", ModeAction::MoveTab(Side::Left)),
             (CommandMode::Tab, "l", ModeAction::MoveTab(Side::Right)),
-            (CommandMode::Tab, "[", ModeAction::TabToPane(Side::Left)),
-            (CommandMode::Tab, "]", ModeAction::TabToPane(Side::Right)),
+            (CommandMode::Tab, "j", ModeAction::TabToPane(Side::Left)),
+            (CommandMode::Tab, "k", ModeAction::TabToPane(Side::Right)),
             (CommandMode::Pane, "n", ModeAction::NewPane),
             (CommandMode::Pane, "x", ModeAction::ClosePane),
             (CommandMode::Pane, "c", ModeAction::RenamePane),
+            (CommandMode::Pane, "t", ModeAction::PaneToTab),
             (CommandMode::Pane, "h", ModeAction::Focus(Direction::Left)),
             (CommandMode::Pane, "j", ModeAction::Focus(Direction::Down)),
             (CommandMode::Pane, "k", ModeAction::Focus(Direction::Up)),

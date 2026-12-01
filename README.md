@@ -130,8 +130,8 @@ La barra mostra le azioni disponibili. Su macOS premi `Option-T`, `Option-P` o `
 
 | Modalità | Comandi |
 | --- | --- |
-| **TAB** | `n` nuova tab; `←` / `→` cambia tab e resta nel menu; `h` / `l` sposta la tab a sinistra / a destra e resta nel menu; `[` / `]` converte la tab in pannelli della tab a sinistra / a destra; `x` chiudi; `r` rinomina. |
-| **PANE** | `n` nuovo pannello sotto quello attivo; frecce per spostarlo; `h` / `j` / `k` / `l` per spostare il focus a sinistra / in basso / in alto / a destra; `x` chiudi; `c` rinomina. |
+| **TAB** | `n` nuova tab; `←` / `→` cambia tab e resta nel menu; `h` / `l` sposta la tab a sinistra / a destra e resta nel menu; `j` / `k` converte la tab in pannelli della tab a sinistra / a destra; `x` chiudi; `r` rinomina. |
+| **PANE** | `n` nuovo pannello sotto quello attivo; frecce per spostarlo; `h` / `j` / `k` / `l` per spostare il focus a sinistra / in basso / in alto / a destra; `x` chiudi; `c` rinomina; `t` trasforma il pannello attivo in una nuova tab. |
 | **RESIZE** | Le frecce espandono il bordo nella direzione indicata; `h` / `j` / `k` / `l` riducono rispettivamente il bordo sinistro / inferiore / superiore / destro. Se non esiste uno split su quel bordo, il layout resta invariato. `+` ingrandisce e `-` riduce il font (da 8 a 36 punti, un punto per volta); il valore viene salvato nella configurazione e vale per tutti i pannelli. |
 
 Le azioni direzionali di PANE e RESIZE e i tasti `+` / `-` di RESIZE restano attivi e ripetibili, così come `←` / `→` e `h` / `l` in TAB; le altre azioni riconosciute escono dalla modalità. `Esc` o `Invio` chiudono qualsiasi modalità. Nella rinomina `Invio` conferma e `Esc` annulla; un nome vuoto conserva quello attuale. Le combinazioni `Ctrl-T`, `Ctrl-P` e `Ctrl-N` restano disponibili alla shell.
@@ -146,7 +146,7 @@ La tabella riporta i valori predefiniti.
 | Chiudi tab | `Cmd-W` | `Ctrl-Shift-W` |
 | Rinomina tab | `Cmd-Shift-R` | `Ctrl-Shift-R` |
 | Riordina tab | `Cmd-Option-Shift-PageUp` / `PageDown` | `Ctrl-Alt-Shift-PageUp` / `PageDown` |
-| Converti tab in pannelli della tab a sinistra / destra | `Cmd-Option-Shift-[` / `]` | `Ctrl-Alt-Shift-[` / `]` |
+| Converti tab in pannelli della tab a sinistra / destra | `Cmd-Option-Shift-J` / `K` | `Ctrl-Alt-Shift-J` / `K` |
 | Tab successiva / precedente | `Ctrl-Tab` / `Ctrl-Shift-Tab`; `Cmd-Shift-]` / `Cmd-Shift-[` | `Ctrl-Tab` / `Ctrl-Shift-Tab` |
 | Dividi affiancato | `Cmd-D` | `Ctrl-Shift-D` |
 | Dividi sopra e sotto | `Cmd-Shift-D` | `Ctrl-Alt-Shift-D` |

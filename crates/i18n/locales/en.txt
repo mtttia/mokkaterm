@@ -57,6 +57,7 @@ status.close = Close
 status.rename = Rename
 status.move = Move
 status.move_tab = Move tab
+status.to_tab = To tab
 status.tab_to_pane = Tab to pane in
 status.focus = Focus
 status.grow = Grow
