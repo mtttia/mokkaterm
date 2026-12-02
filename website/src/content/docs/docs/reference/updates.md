@@ -12,7 +12,7 @@ At launch and then once a day, MokkaTerm checks whether a newer release exists. 
 
 It sends **no identifiers and no data about your machine**. The manifest is used only if its signature is valid for the public key embedded in the app (`crates/update/minisign.pub`) and the links point to the project repository. A version equal to or older than the one running is ignored. If a newer one is found the status bar shows "Update X.Y.Z available" and a click opens the release page. Failed checks show no errors. Installing an update is manual.
 
-In **Settings → About** you can see the running version, turn the automatic check on or off (`[updates] check`) and run it by hand with **Check now**. Debug builds do not check on their own.
+In **Settings → General → Updates** you can turn the automatic check on or off (`[updates] check`). **Settings → About** shows the running version and runs the check by hand with **Check now**. Debug builds do not check on their own.
 
 ## For maintainers
 

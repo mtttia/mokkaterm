@@ -24,4 +24,4 @@ The bottom bar always shows what is available: **TAB**, **PANE** and **RESIZE** 
 
 ## Make it yours
 
-Open **Settings → Theme** to pick one of 13 built-in themes or build your own with the [theme editor](../../guides/themes/). Everything else is in a single TOML file: [Configuration](../../reference/configuration/).
+[Settings](../../guides/settings/) has five pages: **General** (confirmations, pasting, clipboard, bell), **Appearance** (13 built-in themes and the [theme editor](../../guides/themes/)), **Terminal** (font, scrollback, shell), **Shortcuts** and **About**. Everything in it is also in a single TOML file: [Configuration](../../reference/configuration/).
