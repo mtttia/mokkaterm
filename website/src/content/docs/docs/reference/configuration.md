@@ -33,6 +33,27 @@ scrollback = 10000         # 0 to 10000 lines
 # check = false
 ```
 
+## General behaviour
+
+The **General** page of Settings edits the `[general]` section. It is only written to the file when a flag differs from its default.
+
+```toml
+[general]
+review_paste = true            # show the paste review window before text reaches the shell
+confirm_close_running = true   # ask before closing a terminal that is running a process
+confirm_close_always = false   # also ask when the shell is idle (needs confirm_close_running)
+confirm_quit_running = true    # ask before quitting while a process is running
+copy_on_select = false         # copy the selection as soon as you release the mouse
+allow_clipboard_write = true   # let programs write to the clipboard (OSC 52)
+bell_attention = true          # bounce the Dock icon on the terminal bell
+scroll_on_input = true         # jump to the prompt when typing or pasting
+new_tab_after_current = false  # open new tabs next to the current one
+```
+
+With `review_paste = false`, text is sent without the window, but text that cannot be sent as typed (several lines for a program without bracketed paste, or over 65,536 bytes) is still reviewed. `confirm_close_always` does nothing while `confirm_close_running` is off. When the processes of a tab cannot be inspected, MokkaTerm asks as if something were running.
+
+The **Terminal** page edits `font_family`, `font_size`, `scrollback` and the `[shell]` program, arguments and directory. Shell and scrollback changes apply to terminals opened afterwards; profiles and environment variables stay in the file. See [Settings](../../guides/settings/) for every page.
+
 ## Shell and profiles
 
 ```toml

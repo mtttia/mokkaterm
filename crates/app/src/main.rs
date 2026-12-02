@@ -468,7 +468,9 @@ impl View {
             &ev.keystroke,
             self.terminal.term().mode().contains(TermMode::APP_CURSOR),
         ) {
-            self.terminal.scroll_to_bottom();
+            if self.preferences.general.scroll_on_input {
+                self.terminal.scroll_to_bottom();
+            }
             self.write(bytes);
             cx.notify();
         }
@@ -566,7 +568,7 @@ impl View {
             self.write(bytes);
         }
     }
-    fn mouse_up(&mut self, event: &MouseUpEvent, _: &mut Window, _: &mut Context<Self>) {
+    fn mouse_up(&mut self, event: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
         let mode = *self.terminal.term().mode();
         if !self.selecting
             && mode.intersects(TermMode::MOUSE_MODE)
@@ -578,6 +580,13 @@ impl View {
             )
         {
             self.write(bytes);
+        }
+        if self.selecting
+            && self.preferences.general.copy_on_select
+            && let Some(text) = self.terminal.selected_text()
+            && !text.is_empty()
+        {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
         self.selecting = false;
         self.auto_scroll = 0;
@@ -646,7 +655,9 @@ impl View {
             Output::Bytes(data) => {
                 for e in self.terminal.advance(&data) {
                     match e {
-                        Event::Bell => request_bell_attention(),
+                        Event::Bell if self.preferences.general.bell_attention => {
+                            request_bell_attention()
+                        }
                         Event::PtyWrite(s) => self.write(s.into_bytes()),
                         Event::ClipboardStore(kind, text) => self.store_clipboard(kind, text, cx),
                         Event::ColorRequest(index, format) => {
@@ -692,6 +703,7 @@ impl View {
         cx: &mut Context<Self>,
     ) {
         if kind == alacritty_terminal::term::ClipboardType::Clipboard
+            && self.preferences.general.allow_clipboard_write
             && self.view_active
             && !text.is_empty()
             && text.len() <= MAX_CLIPBOARD_BYTES
@@ -722,6 +734,14 @@ impl View {
             g: (value >> 8) as u8,
             b: value as u8,
         })
+    }
+    fn set_font_family(&mut self, family: &str, cx: &mut Context<Self>) {
+        self.preferences.appearance.font_family = family.to_owned();
+        self.font = terminal_font(cx, family);
+        (self.cell_w, self.cell_h) =
+            cell_metrics(cx, &self.font, self.preferences.appearance.font_size);
+        self.resize(self.pane_bounds, cx);
+        cx.notify();
     }
     fn set_font_size(&mut self, size: f32, cx: &mut Context<Self>) {
         self.preferences.appearance.font_size = size;
@@ -1293,6 +1313,40 @@ fn prepare_session(preferences: &Preferences) -> anyhow::Result<PreparedSession>
     })
 }
 
+/// The terminal font for a configured family, with Nerd Font fallbacks and
+/// ligatures off so every cell keeps its width.
+fn terminal_font(cx: &App, family: &str) -> gpui::Font {
+    let available = cx.text_system().all_font_names();
+    let chosen = choose_font(family, &available);
+    let mut font = gpui::font(chosen.clone());
+    font.features = gpui::FontFeatures(std::sync::Arc::new(vec![
+        ("calt".into(), 0),
+        ("liga".into(), 0),
+        ("clig".into(), 0),
+    ]));
+    let auto_nerd = choose_font("auto", &available);
+    let mut fallback = Vec::new();
+    if let Some(symbols) = available
+        .iter()
+        .find(|name| name.eq_ignore_ascii_case("Symbols Nerd Font Mono"))
+        && !symbols.eq_ignore_ascii_case(&chosen)
+    {
+        fallback.push(symbols.clone());
+    }
+    if auto_nerd.to_ascii_lowercase().contains("nerd font")
+        && !auto_nerd.eq_ignore_ascii_case(&chosen)
+        && !fallback
+            .iter()
+            .any(|name| name.eq_ignore_ascii_case(&auto_nerd))
+    {
+        fallback.push(auto_nerd);
+    }
+    if !fallback.is_empty() {
+        font.fallbacks = Some(gpui::FontFallbacks::from_fonts(fallback));
+    }
+    font
+}
+
 fn create_view(
     prepared: PreparedSession,
     preferences: Preferences,
@@ -1324,34 +1378,7 @@ fn create_view(
         })?;
     Ok(cx.new(|cx| {
         let focus = cx.focus_handle();
-        let available = cx.text_system().all_font_names();
-        let chosen = choose_font(&preferences.appearance.font_family, &available);
-        let mut font = gpui::font(chosen.clone());
-        font.features = gpui::FontFeatures(std::sync::Arc::new(vec![
-            ("calt".into(), 0),
-            ("liga".into(), 0),
-            ("clig".into(), 0),
-        ]));
-        let auto_nerd = choose_font("auto", &available);
-        let mut fallback = Vec::new();
-        if let Some(symbols) = available
-            .iter()
-            .find(|name| name.eq_ignore_ascii_case("Symbols Nerd Font Mono"))
-            && !symbols.eq_ignore_ascii_case(&chosen)
-        {
-            fallback.push(symbols.clone());
-        }
-        if auto_nerd.to_ascii_lowercase().contains("nerd font")
-            && !auto_nerd.eq_ignore_ascii_case(&chosen)
-            && !fallback
-                .iter()
-                .any(|name| name.eq_ignore_ascii_case(&auto_nerd))
-        {
-            fallback.push(auto_nerd);
-        }
-        if !fallback.is_empty() {
-            font.fallbacks = Some(gpui::FontFallbacks::from_fonts(fallback));
-        }
+        let font = terminal_font(cx, &preferences.appearance.font_family);
         let (cell_w, cell_h) = cell_metrics(cx, &font, preferences.appearance.font_size);
         let mut v = View {
             terminal,
@@ -1738,6 +1765,16 @@ fn move_pane_in_direction(
     Ok(false)
 }
 
+/// `Some(true)` when something runs, `Some(false)` when the shells are idle,
+/// `None` when it could not be told.
+fn running_state(activity: mokkaterm_pty::activity::Activity) -> Option<bool> {
+    match activity {
+        mokkaterm_pty::activity::Activity::Busy => Some(true),
+        mokkaterm_pty::activity::Activity::Idle => Some(false),
+        mokkaterm_pty::activity::Activity::Unknown => None,
+    }
+}
+
 struct PasteDialog {
     source: Entity<View>,
     editor: Entity<gpui_component::input::InputState>,
@@ -1762,6 +1799,8 @@ struct Root {
     tab_scroll: gpui::ScrollHandle,
     closing_tabs: std::collections::HashSet<u64>,
     closing_panes: std::collections::HashSet<PaneId>,
+    /// A quit confirmation is being worked out or shown.
+    quitting: bool,
     mode: CommandMode,
     starting: bool,
     preferences: Preferences,
@@ -1800,6 +1839,25 @@ impl Root {
                         .chars()
                         .filter(|c| !c.is_control() || matches!(*c, '\t' | '\n'))
                         .collect();
+                    if !root.preferences.general.review_paste {
+                        let bracketed = source
+                            .read(cx)
+                            .terminal
+                            .term()
+                            .mode()
+                            .contains(TermMode::BRACKETED_PASTE);
+                        // Text that cannot be sent as typed is still reviewed.
+                        if let Some(bytes) = paste_bytes(&text, bracketed) {
+                            source.update(cx, |view, cx| {
+                                if view.preferences.general.scroll_on_input {
+                                    view.terminal.scroll_to_bottom();
+                                }
+                                view.write(bytes);
+                                cx.notify();
+                            });
+                            return;
+                        }
+                    }
                     root.sync_component_theme(window, cx);
                     let editor = cx.new(|cx| {
                         gpui_component::input::InputState::new(window, cx)
@@ -2128,14 +2186,18 @@ impl Root {
                     root.closing_panes.remove(&pane);
                     return;
                 }
-                if activity == mokkaterm_pty::activity::Activity::Idle {
+                if !root
+                    .preferences
+                    .general
+                    .confirms_close(running_state(activity))
+                {
                     root.finish_close_pane(tab_id, pane, window, cx);
                     return;
                 }
-                let detail = if activity == mokkaterm_pty::activity::Activity::Busy {
-                    t("dialog.close_pane.busy")
-                } else {
-                    t("dialog.close_pane.unknown")
+                let detail = match activity {
+                    mokkaterm_pty::activity::Activity::Busy => t("dialog.close_pane.busy"),
+                    mokkaterm_pty::activity::Activity::Idle => t("dialog.close_pane.idle"),
+                    mokkaterm_pty::activity::Activity::Unknown => t("dialog.close_pane.unknown"),
                 };
                 let answer = window.prompt(
                     gpui::PromptLevel::Warning,
@@ -2357,8 +2419,13 @@ impl Root {
                         Self::observe_pane(&view, PaneId(id), window, cx);
                         let number = root.next_tab_number;
                         root.next_tab_number += 1;
-                        root.tabs.push(Tab::new(id, number, view));
-                        root.select_tab(root.tabs.len() - 1, window, cx);
+                        let at = if root.preferences.general.new_tab_after_current {
+                            (root.active + 1).min(root.tabs.len())
+                        } else {
+                            root.tabs.len()
+                        };
+                        root.tabs.insert(at, Tab::new(id, number, view));
+                        root.select_tab(at, window, cx);
                     }
                     Err(e) => {
                         root.error = Some(tr("error.open_tab", &[("error", &format!("{e:#}"))]))
@@ -2424,14 +2491,18 @@ impl Root {
                     root.close_tab(index, window, cx);
                     return;
                 }
-                if activity == mokkaterm_pty::activity::Activity::Idle {
+                if !root
+                    .preferences
+                    .general
+                    .confirms_close(running_state(activity))
+                {
                     root.finish_close_tab(id, window, cx);
                     return;
                 }
-                let detail = if activity == mokkaterm_pty::activity::Activity::Busy {
-                    t("dialog.close_tab.busy")
-                } else {
-                    t("dialog.close_tab.unknown")
+                let detail = match activity {
+                    mokkaterm_pty::activity::Activity::Busy => t("dialog.close_tab.busy"),
+                    mokkaterm_pty::activity::Activity::Idle => t("dialog.close_tab.idle"),
+                    mokkaterm_pty::activity::Activity::Unknown => t("dialog.close_tab.unknown"),
                 };
                 let answer = window.prompt(
                     gpui::PromptLevel::Warning,
@@ -2454,6 +2525,63 @@ impl Root {
             });
         })
         .detach();
+    }
+    /// Quit the application, asking first when a terminal is running something.
+    /// Returns `true` when nothing needs to be asked and the caller may go on.
+    fn request_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !self.preferences.general.confirm_quit_running || self.tabs.is_empty() {
+            return true;
+        }
+        if self.quitting {
+            return false;
+        }
+        self.quitting = true;
+        let processes: Vec<_> = self
+            .tabs
+            .iter()
+            .flat_map(|tab| tab.panes.values())
+            .map(|view| view.read(cx).session.process_id())
+            .collect();
+        let check =
+            cx.background_spawn(async move { mokkaterm_pty::activity::tab_activity(&processes) });
+        cx.spawn_in(window, async move |root, cx| {
+            let activity = check.await;
+            let _ = root.update_in(cx, |root, window, cx| {
+                if !root
+                    .preferences
+                    .general
+                    .confirms_quit(running_state(activity))
+                {
+                    cx.quit();
+                    return;
+                }
+                let detail = if activity == mokkaterm_pty::activity::Activity::Busy {
+                    t("dialog.quit.busy")
+                } else {
+                    t("dialog.quit.unknown")
+                };
+                let answer = window.prompt(
+                    gpui::PromptLevel::Warning,
+                    t("dialog.quit.title"),
+                    Some(detail),
+                    &[t("dialog.quit"), t("dialog.cancel")],
+                    cx,
+                );
+                cx.spawn_in(window, async move |root, cx| {
+                    let confirmed = matches!(answer.await, Ok(0));
+                    let _ = root.update_in(cx, |root, _, cx| {
+                        if confirmed {
+                            cx.quit();
+                        } else {
+                            root.quitting = false;
+                        }
+                    });
+                })
+                .detach();
+            });
+        })
+        .detach();
+        false
     }
     fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.settings = !self.settings;
@@ -2569,7 +2697,9 @@ impl Root {
             .contains(TermMode::BRACKETED_PASTE);
         if let Some(bytes) = paste_bytes(&text, bracketed) {
             source.update(cx, |view, cx| {
-                view.terminal.scroll_to_bottom();
+                if view.preferences.general.scroll_on_input {
+                    view.terminal.scroll_to_bottom();
+                }
                 view.write(bytes);
                 cx.notify();
             });
@@ -2722,7 +2852,7 @@ impl Root {
             return;
         }
         if self.settings
-            && self.settings_page == SettingsPage::Theme
+            && self.settings_page == SettingsPage::Appearance
             && self.ui.theme_editor.is_none()
             && self.opacity_focused
             && self.focus.is_focused(window)
@@ -2959,6 +3089,11 @@ impl Render for Root {
             .text_color(rgb(text))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
+            .on_action(cx.listener(|root, _: &Quit, window, cx| {
+                if root.request_quit(window, cx) {
+                    cx.quit();
+                }
+            }))
             .on_mouse_move(cx.listener(|root, event: &MouseMoveEvent, window, cx| {
                 if root.opacity_drag.is_some() && event.pressed_button == Some(MouseButton::Left) {
                     root.opacity_from_pointer(event.position.x, window, cx);
@@ -3474,8 +3609,8 @@ fn main() -> anyhow::Result<()> {
                             next_id: 2,
                             next_tab_number: 2,
                             settings: false,
-                            settings_page: SettingsPage::Theme,
-                            ui: SettingsState::new(window, cx),
+                            settings_page: SettingsPage::General,
+                            ui: SettingsState::new(&preferences, window, cx),
                             bindings: std::rc::Rc::new(Bindings::new(&preferences)),
                             paste_dialog: None,
                             opacity_drag: None,
@@ -3485,6 +3620,7 @@ fn main() -> anyhow::Result<()> {
                             tab_scroll: gpui::ScrollHandle::new(),
                             closing_tabs: Default::default(),
                             closing_panes: Default::default(),
+                            quitting: false,
                             mode: CommandMode::Normal,
                             starting: false,
                             preferences,
@@ -3498,6 +3634,11 @@ fn main() -> anyhow::Result<()> {
                         };
                         root.start_update_checks(cx);
                         root.focus_active(window, cx);
+                        let this = cx.weak_entity();
+                        window.on_window_should_close(cx, move |window, cx| {
+                            this.update(cx, |root, cx| root.request_quit(window, cx))
+                                .unwrap_or(true)
+                        });
                         root
                     });
                     cx.new(|cx| gpui_component::Root::new(view, window, cx))

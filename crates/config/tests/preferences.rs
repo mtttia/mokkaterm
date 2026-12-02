@@ -268,3 +268,52 @@ fn update_checks_are_on_by_default_and_only_saved_when_changed() -> anyhow::Resu
     assert!(Preferences::parse("[updates]\nchannel = 'beta'\n").is_err());
     Ok(())
 }
+
+#[test]
+fn general_flags_default_round_trip_and_stay_out_of_default_files() -> anyhow::Result<()> {
+    use mokkaterm_config::General;
+    let defaults = Preferences::default();
+    assert_eq!(defaults.general, General::default());
+    assert!(defaults.general.review_paste);
+    assert!(defaults.general.confirm_close_running);
+    assert!(!defaults.general.confirm_close_always);
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("config.toml");
+    defaults.save(&path)?;
+    assert!(!std::fs::read_to_string(&path)?.contains("[general]"));
+    let prefs = Preferences::parse(
+        "[general]\nreview_paste = false\nconfirm_close_always = true\ncopy_on_select = true\nnew_tab_after_current = true\n",
+    )?;
+    assert!(!prefs.general.review_paste);
+    assert!(prefs.general.confirm_close_always && prefs.general.copy_on_select);
+    assert!(
+        prefs.general.confirm_close_running,
+        "unset flags keep their default"
+    );
+    prefs.save(&path)?;
+    assert_eq!(Preferences::load(&path)?, prefs);
+    assert!(Preferences::parse("[general]\nunknown = true").is_err());
+    Ok(())
+}
+
+#[test]
+fn close_and_quit_confirmation_follow_the_flags() {
+    use mokkaterm_config::General;
+    let mut general = General::default();
+    // Default: ask only when a process runs or cannot be inspected.
+    assert!(general.confirms_close(Some(true)));
+    assert!(general.confirms_close(None));
+    assert!(!general.confirms_close(Some(false)));
+    // The child flag asks every time.
+    general.confirm_close_always = true;
+    assert!(general.confirms_close(Some(false)));
+    // The child does nothing once its parent is off.
+    general.confirm_close_running = false;
+    assert!(!general.confirms_close(Some(true)));
+    assert!(!general.confirms_close(Some(false)));
+    let mut general = General::default();
+    assert!(general.confirms_quit(Some(true)) && general.confirms_quit(None));
+    assert!(!general.confirms_quit(Some(false)));
+    general.confirm_quit_running = false;
+    assert!(!general.confirms_quit(Some(true)));
+}

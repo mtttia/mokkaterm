@@ -14,13 +14,21 @@ Il progetto è un prototipo in sviluppo per macOS, Linux e Windows (testato sola
 
 Le immagini mostrano la GUI implementata su macOS; colori, font, trasparenza e dettagli dei componenti possono variare nel programma effettivo.
 
-| Pannelli indipendenti | Settings · Theme |
+| Pannelli indipendenti | Settings · General |
 | --- | --- |
-| ![Due pannelli sovrapposti](docs/screenshots/pannelli.png) | ![Schermata Tema: modalità e temi preferiti (tema Mokka)](docs/screenshots/impostazioni.png) |
+| ![Due pannelli sovrapposti](docs/screenshots/pannelli.png) | ![Pagina General: conferme di chiusura, incolla e appunti](docs/screenshots/impostazioni-generali.png) |
 
-| Theme editor | Settings · Shortcuts |
+| Settings · Appearance | Settings · Terminal |
 | --- | --- |
-| ![Editor dei temi con cursori di colore e anteprima](docs/screenshots/editor-temi.png) | ![Elenco delle scorciatoie con ricerca e modifica](docs/screenshots/scorciatoie.png) |
+| ![Pagina Appearance: modalità, opacità e temi chiari](docs/screenshots/impostazioni.png) | ![Pagina Terminal: font, scrollback e shell](docs/screenshots/impostazioni-terminale.png) |
+
+| Settings · Shortcuts | Settings · About |
+| --- | --- |
+| ![Elenco delle scorciatoie con ricerca e modifica](docs/screenshots/scorciatoie.png) | ![Pagina About: versione, aggiornamenti e file di configurazione](docs/screenshots/impostazioni-about.png) |
+
+| Theme editor | General · opzione figlia |
+| --- | --- |
+| ![Editor dei temi con cursori di colore e anteprima](docs/screenshots/editor-temi.png) | ![L'opzione «Always confirm» è attenuata quando la conferma di chiusura è spenta](docs/screenshots/impostazioni-generali-figlia.png) |
 
 La finestra di conferma dell'incolla permette di controllare e modificare il testo prima di inviarlo alla sessione:
 
@@ -61,7 +69,8 @@ Il sito (landing page e documentazione in Markdown) è in [`website/`](website/R
 - Split ricorsivi affiancati o sovrapposti. Ogni pannello mantiene la propria shell, il PTY e lo stato terminale; i pannelli non visibili continuano a ricevere output mentre l'app è aperta.
 - Focus, spostamento, ridimensionamento, chiusura, rinomina e massimizzazione temporanea dei pannelli. Un pannello può essere spostato in una nuova tab; viceversa una tab intera può essere convertita in pannelli della tab a sinistra o a destra (il suo layout si affianca a quello della tab vicina, con le sessioni ancora attive e il focus sul pannello che lo aveva). Quando la tab contiene un solo pannello, la sua intestazione è nascosta.
 - Le dimensioni del pannello vengono tradotte in righe e colonne e propagate al PTY. Quando una sessione termina, il pannello viene rimosso; se era l'ultimo della tab, si chiude anche la tab.
-- La chiusura di una tab o di un pannello chiede conferma solo quando sono individuati processi attivi o non è possibile verificare lo stato; se la shell è inattiva si chiude subito.
+- Per impostazione predefinita la chiusura di una tab o di un pannello chiede conferma solo quando sono individuati processi attivi o non è possibile verificare lo stato; se la shell è inattiva si chiude subito. In **Settings → General** si può spegnere la domanda (`confirm_close_running`) oppure chiedere sempre conferma, anche con shell inattiva (`confirm_close_always`, figlia della precedente: non ha effetto finché la madre è spenta). Anche l'uscita (⌘Q o chiusura della finestra) chiede conferma quando un terminale esegue qualcosa (`confirm_quit_running`).
+- Le nuove tab si aggiungono in fondo alla barra, oppure subito dopo quella corrente con `new_tab_after_current`.
 
 La verifica dei processi è una fotografia dello stato al momento del controllo: può cambiare prima della chiusura. I comandi builtin possono non essere distinguibili da una shell inattiva e le shell non riconosciute vengono considerate da confermare.
 
@@ -70,19 +79,22 @@ La verifica dei processi è una fotografia dello stato al momento del controllo:
 - L'interfaccia è disponibile **solo in inglese**; tutte le scritte sono in un catalogo (vedi «Internazionalizzazione») pronto ad accogliere altre lingue.
 - Il tema è globale: cambia colori di terminale, barra delle tab, barra di stato, impostazioni e finestre di dialogo (sfondo, testo, colore primario, bordi). Il tema predefinito è **Mokka**, in tonalità caffè e crema ispirate al logo. Modalità chiara, scura o legata all'aspetto del sistema; sette temi scuri — Mokka, Midnight, Graphite, Deep sea, Aubergine, Dusk e Ghostty — e sei chiari — Latte, Cloud, Paper, Mist, Sand e Frost. Puoi scegliere un tema chiaro e uno scuro preferiti, e creare i tuoi con l'editor dei temi.
 - Opacità dello sfondo regolabile dalle impostazioni, da **50% a 100%**; il valore predefinito è **92%**. La visibilità dell'effetto dipende dal sistema e da ciò che si trova dietro la finestra.
-- Font e dimensione del testo configurabili nel file TOML; la dimensione si cambia anche a runtime con `Cmd-+` / `Cmd--` o dal menu RESIZE. I preset modificano sfondo, testo predefinito e cursore del terminale e, da questi, i colori di tutta l'interfaccia; Ghostty imposta anche la propria palette ANSI, che può essere modificata dalle sequenze del terminale.
+- Famiglia e dimensione del font si impostano in **Settings → Terminal** (la famiglia si applica subito a tutti i terminali aperti con `Invio`) e nel file TOML; la dimensione si cambia anche a runtime con `Cmd-+` / `Cmd--` o dal menu RESIZE. I preset modificano sfondo, testo predefinito e cursore del terminale e, da questi, i colori di tutta l'interfaccia; Ghostty imposta anche la propria palette ANSI, che può essere modificata dalle sequenze del terminale.
 - Barra inferiore con modalità TAB, PANE e RESIZE. I comandi e le singole direzioni sono cliccabili e disponibili anche da tastiera. In modalità TAB le frecce `←` / `→` cambiano tab e `h` / `l` le spostano a sinistra / a destra, senza uscire dal menu; in modalità PANE e RESIZE le frecce e `h`, `j`, `k`, `l` si possono ripetere. Si esce con `Esc`, con `Invio` o con un altro comando.
-- Impostazioni raggiungibili dall'icona in basso a destra o dalla scorciatoia di piattaforma, in due schermate. Le scelte vengono salvate nella configurazione.
-  - **Theme:** modalità (System, Light, Dark), tema chiaro e tema scuro preferiti, opacità dello sfondo e **theme editor**. L'editor crea un tema nuovo, duplica uno esistente o modifica i tuoi temi: si dà un nome, si sceglie la famiglia (chiaro o scuro) e si imposta ciascuno dei nove colori — sfondo, testo e cursore del terminale, sfondo della finestra, barre, testo secondario, selezione, colore primario e bordi — con un campo esadecimale o con i cursori di tonalità, saturazione e luminosità, vedendo subito l'anteprima. I temi predefiniti non si modificano: si duplicano.
+- Impostazioni raggiungibili dall'icona in basso a destra o dalla scorciatoia di piattaforma, in cinque pagine, elencate in una barra laterale (`Esc` o **Back to terminal** tornano al terminale). Le scelte vengono validate, applicate subito e salvate nella configurazione. Ogni impostazione è una riga con nome e spiegazione a sinistra e il controllo a destra.
+  - **General:** interruttori per il comportamento dell'app, nella sezione `[general]` (scritta nel file solo se diversa dai valori predefiniti): conferma di chiusura con processo attivo (`confirm_close_running`, predefinito attivo) e la figlia «sempre» (`confirm_close_always`, spenta); conferma all'uscita (`confirm_quit_running`, attiva); revisione dell'incolla (`review_paste`, attiva); copia alla selezione (`copy_on_select`, spenta); scrittura degli appunti da parte dei programmi via OSC 52 (`allow_clipboard_write`, attiva); attenzione alla campanella (`bell_attention`, attiva); ritorno al prompt quando si scrive o incolla (`scroll_on_input`, attivo); nuove tab accanto a quella corrente (`new_tab_after_current`, spenta); controllo automatico degli aggiornamenti.
+  - **Appearance:** modalità (System, Light, Dark), opacità dello sfondo, tema chiaro e tema scuro preferiti e **theme editor**. L'editor crea un tema nuovo, duplica uno esistente o modifica i tuoi temi: si dà un nome, si sceglie la famiglia (chiaro o scuro) e si imposta ciascuno dei nove colori — sfondo, testo e cursore del terminale, sfondo della finestra, barre, testo secondario, selezione, colore primario e bordi — con un campo esadecimale o con i cursori di tonalità, saturazione e luminosità, vedendo subito l'anteprima. I temi predefiniti non si modificano: si duplicano.
+  - **Terminal:** famiglia e dimensione del font, scrollback (da 0 a 10.000 righe a passi di 1.000, per i terminali aperti dopo la modifica) e shell dei nuovi terminali: programma, argomenti e cartella iniziale, applicati con `Invio` e validati (un programma con percorso deve esistere, la cartella deve essere una cartella; `~` iniziale è espanso). Profili e variabili d'ambiente restano nel file; con un `default_profile` impostato i campi della shell non sono usati.
   - **Shortcuts:** elenco di tutte le combinazioni, divise per gruppo, con **ricerca** (per nome, tasti o gruppo). Per cambiarne una clicca la combinazione e premi i nuovi tasti: `Esc` annulla. La nuova combinazione deve includere `Cmd`, `Ctrl` o `Alt` e non può essere già usata da un'altra azione. **Reset** riporta una scorciatoia al valore predefinito, **Reset all** le azzera tutte. Le scorciatoie fisse (copia, incolla, storico, parola e uscita dai menu) sono elencate ma non modificabili.
+  - **About:** versione in uso, **Check now** per il controllo aggiornamenti, percorso del file di configurazione con **Show in Finder**.
 
 ### Incolla e protezioni
 
-Ogni incolla nel terminale apre una finestra con un campo di testo multilinea modificabile. **Cancella** chiude la finestra; **Incolla** invia il testo modificato al pannello originale. `Esc` annulla, mentre `Cmd-Invio` su macOS o `Ctrl-Invio` su Linux conferma. Il campo usa il componente `Input` multilinea di `gpui-component`.
+Per impostazione predefinita ogni incolla nel terminale apre una finestra con un campo di testo multilinea modificabile (si può spegnere con `review_paste = false`: il testo sicuro va subito alla shell, ma il testo che non si può inviare così com'è, cioè multilinea senza bracketed paste od oltre il limite, viene comunque rivisto). **Cancella** chiude la finestra; **Incolla** invia il testo modificato al pannello originale. `Esc` annulla, mentre `Cmd-Invio` su macOS o `Ctrl-Invio` su Linux conferma. Il campo usa il componente `Input` multilinea di `gpui-component`.
 
 Prima dell'invio vengono rimossi i caratteri di controllo non testuali. Il testo oltre **65.536 byte** viene rifiutato; anche il testo multilinea viene rifiutato se l'applicazione nel pannello non ha abilitato bracketed paste. Il messaggio nella finestra indica il motivo del rifiuto. La modalità bracketed paste aggiunge i delimitatori previsti dal protocollo.
 
-OSC 52 è abilitato solo in scrittura: un programma (per esempio Claude Code, che copia così la propria selezione) può scrivere negli appunti di sistema, ma solo dal pannello in uso, fino a 1 MiB e senza poterli leggere; l'incolla passa comunque dalla conferma. Le sequenze OSC oltre 4.096 byte (512 KiB per OSC 52) vengono scartate fino al terminatore, per limitare la memoria usata dal parser.
+OSC 52 è abilitato solo in scrittura: un programma (per esempio Claude Code, che copia così la propria selezione) può scrivere negli appunti di sistema, ma solo dal pannello in uso, fino a 1 MiB e senza poterli leggere (`allow_clipboard_write = false` lo disattiva); l'incolla passa comunque dalla revisione. Con `copy_on_select` la selezione viene copiata appena si rilascia il mouse. Le sequenze OSC oltre 4.096 byte (512 KiB per OSC 52) vengono scartate fino al terminatore, per limitare la memoria usata dal parser.
 
 ### Stato e funzionalità future
 
@@ -119,7 +131,7 @@ La configurazione resta in `~/Library/Application Support/mokkaterm/config.toml`
 
 All'avvio e poi una volta al giorno MokkaTerm controlla se esiste una release più recente. Scarica soltanto due file statici dell'ultima release stabile, `latest.json` (versione, link e checksum) e `latest.json.minisig` (la firma), da `github.com/mtttia/mokkaterm/releases/latest/download/`. Non invia identificativi né dati sulla macchina. Il manifest viene usato solo se la firma è valida per la chiave pubblica incorporata nell'app (`crates/update/minisign.pub`) e se i link puntano al repository del progetto; una versione uguale o più vecchia di quella in uso viene ignorata. Se ne trova una più recente, nella barra di stato compare «Update X.Y.Z available»: un clic apre la pagina della release. I controlli falliti non mostrano errori.
 
-In **Impostazioni → About** si vede la versione in uso, si può attivare o disattivare il controllo automatico (`[updates] check`) e lanciarlo a mano con **Check now**; l'installazione dell'aggiornamento resta manuale. Le build di sviluppo (`debug`) non controllano da sole.
+In **Impostazioni → General** si attiva o disattiva il controllo automatico (`[updates] check`); in **Impostazioni → About** si vede la versione in uso e si lancia il controllo a mano con **Check now**; l'installazione dell'aggiornamento resta manuale. Le build di sviluppo (`debug`) non controllano da sole.
 
 Per chi mantiene il progetto: la chiave di firma è un file di chiave segreta minisign senza password, salvato come secret `MINISIGN_SECRET_KEY` del repository (`gh secret set MINISIGN_SECRET_KEY < minisign.key`). Senza il secret la pipeline si ferma prima di compilare. Si genera con `rsign generate -W --unencrypted -p crates/update/minisign.pub -s minisign.key`; cambiare la chiave richiede una nuova release perché le app già installate hanno quella vecchia.
 
@@ -204,6 +216,18 @@ scrollback = 10000          # da 0 a 10000 righe
 # Controllo degli aggiornamenti; il valore predefinito (true) non viene scritto nel file.
 # [updates]
 # check = false
+
+# Comportamento (pagina General); la sezione è scritta solo se diversa dai predefiniti.
+# [general]
+# review_paste = true            # finestra di revisione dell'incolla
+# confirm_close_running = true   # chiedi prima di chiudere con un processo attivo
+# confirm_close_always = false   # chiedi sempre (richiede confirm_close_running)
+# confirm_quit_running = true    # chiedi prima di uscire con un processo attivo
+# copy_on_select = false         # copia la selezione al rilascio del mouse
+# allow_clipboard_write = true   # OSC 52 in scrittura
+# bell_attention = true          # rimbalzo del Dock sulla campanella
+# scroll_on_input = true         # torna al prompt quando scrivi o incolli
+# new_tab_after_current = false  # nuove tab accanto a quella corrente
 
 # Temi personalizzati: l'id è in minuscolo, con cifre e '-', e non può coincidere con un tema predefinito.
 # Si possono usare come dark_palette / light_palette a seconda di `mode`.

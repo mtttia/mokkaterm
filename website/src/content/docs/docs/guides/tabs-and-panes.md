@@ -19,11 +19,19 @@ sidebar:
 - Splits are recursive, side by side or stacked. Each pane keeps its own shell, PTY and terminal state; panes you cannot see keep receiving output.
 - Focus, move, resize, close, rename and temporarily maximize panes. When a tab has a single pane its header is hidden.
 - A pane can be moved into a **new tab**.
+- New tabs open at the end of the tab bar, or right after the current one with **Open new tabs next to the current one** (`new_tab_after_current`).
 - Pane size is translated into rows and columns and sent to the PTY. When a session ends its pane is removed, and if it was the last one the tab closes too.
 
 ## Closing safely
 
-Closing a tab or pane asks for confirmation only when active processes are found or the state cannot be checked. An idle shell closes immediately.
+By default, closing a tab or pane asks for confirmation only when active processes are found or the state cannot be checked. An idle shell closes immediately.
+
+Two switches in **Settings → General** change that:
+
+- **Confirm before closing a terminal that is running something** (`confirm_close_running`) turns the question off altogether.
+- **Always confirm, even when the shell is idle** (`confirm_close_always`) asks for every tab and pane. It is a child of the switch above and does nothing while that one is off.
+
+**Confirm before quitting while something is running** (`confirm_quit_running`) applies the same check to `Cmd-Q` and to closing the window.
 
 That check is a snapshot taken at the moment you close: it may change right after. Builtin commands can look the same as an idle shell, and unrecognised shells are treated as needing confirmation.
 

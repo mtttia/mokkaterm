@@ -11,9 +11,13 @@ const names = {
   'terminal.png': 'terminal.png',
   'pannelli.png': 'panes.png',
   'editor-temi.png': 'theme-editor.png',
-  'impostazioni.png': 'settings-theme.png',
+  'impostazioni.png': 'settings-appearance.png',
   'incolla.png': 'paste-dialog.png',
   'scorciatoie.png': 'shortcuts.png',
+  'impostazioni-generali.png': 'settings-general.png',
+  'impostazioni-generali-figlia.png': 'settings-general-dependent.png',
+  'impostazioni-terminale.png': 'settings-terminal.png',
+  'impostazioni-about.png': 'settings-about.png',
 };
 mkdirSync(to, { recursive: true });
 for (const [src, dst] of Object.entries(names)) copyFileSync(join(from, src), join(to, dst));

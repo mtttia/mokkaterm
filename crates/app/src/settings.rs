@@ -1,5 +1,6 @@
-//! Settings: a theme page (mode, preferred light and dark themes, theme editor)
-//! and a shortcut page (list, search, rebinding).
+//! Settings: a sidebar of pages (general behaviour, appearance with the theme
+//! editor, terminal, shortcuts, about). Every row is a title and a help line on
+//! the left and its control on the right; rows are grouped into cards.
 use super::*;
 use gpui::{
     AnyElement, Bounds, Div, Pixels, SharedString, Stateful, linear_color_stop, linear_gradient,
@@ -11,7 +12,9 @@ use mokkaterm_config::{
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SettingsPage {
-    Theme,
+    General,
+    Appearance,
+    Terminal,
     Shortcuts,
     About,
 }
@@ -43,15 +46,85 @@ pub(crate) struct SettingsState {
     search: Entity<InputState>,
     capturing: Option<&'static str>,
     message: Option<String>,
+    font_input: Entity<InputState>,
+    shell_program: Entity<InputState>,
+    shell_args: Entity<InputState>,
+    shell_directory: Entity<InputState>,
+    shell_error: Option<String>,
+}
+
+/// A single-line field that applies its text when Enter is pressed or focus leaves.
+fn text_field(
+    window: &mut Window,
+    cx: &mut Context<Root>,
+    placeholder: &str,
+    value: String,
+    apply: fn(&mut Root, &mut Window, &mut Context<Root>),
+) -> Entity<InputState> {
+    let input = cx.new(|cx| {
+        InputState::new(window, cx)
+            .placeholder(placeholder.to_owned())
+            .default_value(value)
+    });
+    cx.subscribe_in(
+        &input,
+        window,
+        move |root, _, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                apply(root, window, cx);
+            }
+        },
+    )
+    .detach();
+    input
 }
 
 impl SettingsState {
-    pub(crate) fn new(window: &mut Window, cx: &mut Context<Root>) -> Self {
+    pub(crate) fn new(
+        preferences: &Preferences,
+        window: &mut Window,
+        cx: &mut Context<Root>,
+    ) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("shortcuts.search")));
         cx.observe(&search, |_, _, cx| cx.notify()).detach();
+        let shell = &preferences.shell;
+        let text = |path: &Option<std::path::PathBuf>| {
+            path.as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_default()
+        };
         Self {
             theme_editor: None,
             color_drag: None,
+            font_input: text_field(
+                window,
+                cx,
+                "auto",
+                preferences.appearance.font_family.clone(),
+                Root::apply_font_family,
+            ),
+            shell_program: text_field(
+                window,
+                cx,
+                t("terminal.shell.program.placeholder"),
+                text(&shell.program),
+                Root::apply_shell,
+            ),
+            shell_args: text_field(
+                window,
+                cx,
+                t("terminal.shell.args.placeholder"),
+                shell.args.join(" "),
+                Root::apply_shell,
+            ),
+            shell_directory: text_field(
+                window,
+                cx,
+                t("terminal.shell.directory.placeholder"),
+                text(&shell.directory),
+                Root::apply_shell,
+            ),
+            shell_error: None,
             search,
             capturing: None,
             message: None,
@@ -62,6 +135,7 @@ impl SettingsState {
         self.color_drag = None;
         self.capturing = None;
         self.message = None;
+        self.shell_error = None;
     }
 }
 
@@ -156,19 +230,249 @@ fn small_button(id: impl Into<gpui::ElementId>, label: &str, c: Chrome) -> State
         .child(label.to_owned())
 }
 
-pub(crate) fn heading(title: &str, help: &str, c: Chrome) -> Div {
+/// Text of a page: its title and a line of help.
+fn page_header(title: &str, help: Option<&str>, c: Chrome) -> Div {
     div()
         .flex()
         .flex_col()
         .gap_1()
-        .pt_3()
-        .child(div().text_size(px(16.)).child(title.to_owned()))
         .child(
             div()
-                .text_size(px(13.))
+                .text_size(px(22.))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .child(title.to_owned()),
+        )
+        .when_some(help, |d, help| {
+            d.child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(rgb(c.muted))
+                    .child(help.to_owned()),
+            )
+        })
+}
+
+/// Name of a group of settings, set above its card.
+fn group_title(title: &str) -> Div {
+    div()
+        .text_size(px(13.))
+        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .child(title.to_owned())
+}
+
+/// A card holding rows divided by hairlines.
+pub(crate) fn card(rows: Vec<AnyElement>, c: Chrome) -> Div {
+    let mut card = div()
+        .flex()
+        .flex_col()
+        .rounded_lg()
+        .overflow_hidden()
+        .border_1()
+        .border_color(rgb(c.border))
+        .bg(rgb(c.bar));
+    for (index, row) in rows.into_iter().enumerate() {
+        card = card.child(
+            div()
+                .when(index > 0, |d| d.border_t_1().border_color(rgb(c.border)))
+                .child(row),
+        );
+    }
+    card
+}
+
+/// A group: its title above a card of rows.
+fn group(title: &str, rows: Vec<AnyElement>, c: Chrome) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(group_title(title))
+        .child(card(rows, c))
+}
+
+/// A row: title and help on the left, the control on the right. `nested`
+/// indents a row that depends on the one above it.
+pub(crate) fn setting_row(
+    title: &str,
+    help: &str,
+    control: impl IntoElement,
+    nested: bool,
+    c: Chrome,
+) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap_6()
+        .px_4()
+        .py_3()
+        .when(nested, |d| d.pl(px(40.)))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(div().text_size(px(13.)).child(title.to_owned()))
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(c.muted))
+                        .child(help.to_owned()),
+                ),
+        )
+        .child(div().flex_none().child(control))
+}
+
+/// A row whose control sits under its title instead of beside it.
+fn block_row(title: &str, help: &str, content: impl IntoElement, c: Chrome) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .px_4()
+        .py_3()
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(div().text_size(px(13.)).child(title.to_owned()))
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(c.muted))
+                        .child(help.to_owned()),
+                ),
+        )
+        .child(content)
+}
+
+/// A card row that is only a line of help above its content, for groups whose
+/// title already names it.
+fn help_block(help: &str, content: impl IntoElement, c: Chrome) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .px_4()
+        .py_3()
+        .child(
+            div()
+                .text_size(px(12.))
                 .text_color(rgb(c.muted))
                 .child(help.to_owned()),
         )
+        .child(content)
+}
+
+/// The on/off control of a flag. It only shows state: the row around it is
+/// what is clicked.
+fn switch(on: bool, c: Chrome) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .w(px(36.))
+        .h(px(20.))
+        .px(px(2.))
+        .rounded_full()
+        .border_1()
+        .border_color(rgb(if on { c.accent } else { c.border }))
+        .bg(rgb(if on {
+            c.accent
+        } else {
+            mix(c.bar, c.text, 0.12)
+        }))
+        .when(on, |d| d.justify_end())
+        .child(
+            div()
+                .size(px(14.))
+                .rounded_full()
+                .bg(rgb(if on { c.bg } else { c.muted })),
+        )
+}
+
+/// A row of options of which one is chosen.
+fn segmented(c: Chrome) -> Div {
+    div()
+        .flex()
+        .rounded_md()
+        .overflow_hidden()
+        .border_1()
+        .border_color(rgb(c.border))
+        .bg(rgb(c.bg))
+}
+
+fn segment(id: &'static str, label: &str, active: bool, c: Chrome) -> Stateful<Div> {
+    div()
+        .id(id)
+        .px_3()
+        .py(px(5.))
+        .cursor_pointer()
+        .text_size(px(13.))
+        .bg(rgb(if active { c.selected } else { c.bg }))
+        .text_color(rgb(if active { c.text } else { c.muted }))
+        .hover(move |s| if active { s } else { s.text_color(rgb(c.text)) })
+        .child(label.to_owned())
+}
+
+fn stepper_button(id: &'static str, label: &str, enabled: bool, c: Chrome) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(px(28.))
+        .rounded_md()
+        .text_size(px(15.))
+        .border_1()
+        .border_color(rgb(c.border))
+        .bg(rgb(c.bg))
+        .text_color(rgb(if enabled { c.text } else { c.muted }))
+        .when(enabled, |d| {
+            d.cursor_pointer()
+                .hover(move |s| s.border_color(rgb(c.accent)))
+        })
+        .when(!enabled, |d| d.opacity(0.5))
+        .child(label.to_owned())
+}
+
+/// The value between the buttons of a stepper.
+fn stepper_value(text: String, width: f32) -> Div {
+    div()
+        .min_w(px(width))
+        .flex()
+        .justify_center()
+        .text_size(px(13.))
+        .child(text)
+}
+
+fn error_note(message: &str, c: Chrome) -> Div {
+    div()
+        .px_3()
+        .py_2()
+        .rounded_md()
+        .bg(rgb(c.bar))
+        .border_1()
+        .border_color(rgb(ERROR_COLOR))
+        .text_size(px(12.))
+        .text_color(rgb(ERROR_COLOR))
+        .child(message.to_owned())
+}
+
+const ERROR_COLOR: u32 = 0xd7786c;
+
+/// `10000` as `10,000`.
+fn group_digits(value: usize) -> String {
+    let digits = value.to_string();
+    let mut out = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
 }
 
 impl Root {
@@ -209,6 +513,7 @@ impl Root {
                 view.update(cx, |view, cx| {
                     view.preferences.appearance = self.preferences.appearance.clone();
                     view.preferences.themes = self.preferences.themes.clone();
+                    view.preferences.general = self.preferences.general.clone();
                     view.system_theme = resolved;
                     view.bindings = bindings.clone();
                     cx.notify();
@@ -581,6 +886,401 @@ impl Root {
         self.ui.color_drag = None;
     }
 
+    // ----- general and terminal settings -------------------------------------
+
+    fn set_general(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut mokkaterm_config::General),
+    ) {
+        change(&mut self.preferences.general);
+        self.sync_views(window, cx);
+        self.save_preferences(window, cx);
+    }
+
+    pub(crate) fn apply_font_family(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let typed = self.ui.font_input.read(cx).value().trim().to_owned();
+        let family = if typed.is_empty() {
+            "auto".to_owned()
+        } else {
+            typed.clone()
+        };
+        if typed.is_empty() {
+            let input = self.ui.font_input.clone();
+            input.update(cx, |state, cx| state.set_value("auto", window, cx));
+        }
+        if family == self.preferences.appearance.font_family {
+            return;
+        }
+        self.preferences.appearance.font_family = family.clone();
+        for tab in &self.tabs {
+            for view in tab.panes.values() {
+                view.update(cx, |view, cx| view.set_font_family(&family, cx));
+            }
+        }
+        self.save_preferences(window, cx);
+    }
+
+    pub(crate) fn apply_shell(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let read = |input: &Entity<InputState>, cx: &Context<Self>| {
+            input.read(cx).value().trim().to_owned()
+        };
+        let program = read(&self.ui.shell_program, cx);
+        let args = read(&self.ui.shell_args, cx);
+        let directory = read(&self.ui.shell_directory, cx);
+        let expand = |text: &str| -> std::path::PathBuf {
+            let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+            match (text.strip_prefix("~/"), text == "~", home) {
+                (Some(rest), _, Some(home)) => home.join(rest),
+                (_, true, Some(home)) => home,
+                _ => text.into(),
+            }
+        };
+        let mut shell = self.preferences.shell.clone();
+        shell.program = (!program.is_empty()).then(|| expand(&program));
+        shell.args = args.split_whitespace().map(str::to_owned).collect();
+        shell.directory = (!directory.is_empty()).then(|| expand(&directory));
+        if shell == self.preferences.shell {
+            return;
+        }
+        let failure = if let Some(path) = shell
+            .program
+            .as_ref()
+            .filter(|p| p.components().count() > 1 && !p.is_file())
+        {
+            Some(tr(
+                "terminal.shell.error.program",
+                &[("path", &path.display().to_string())],
+            ))
+        } else if let Some(path) = shell.directory.as_ref().filter(|p| !p.is_dir()) {
+            Some(tr(
+                "terminal.shell.error.directory",
+                &[("path", &path.display().to_string())],
+            ))
+        } else {
+            let backup = std::mem::replace(&mut self.preferences.shell, shell);
+            match self.preferences.validate() {
+                Ok(()) => None,
+                Err(error) => {
+                    self.preferences.shell = backup;
+                    Some(format!("{error:#}"))
+                }
+            }
+        };
+        self.ui.shell_error = failure;
+        if self.ui.shell_error.is_none() {
+            self.save_preferences(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn change_scrollback(&mut self, delta: i64, window: &mut Window, cx: &mut Context<Self>) {
+        let lines = (self.preferences.terminal.scrollback as i64 + delta).clamp(0, 10_000) as usize;
+        if lines != self.preferences.terminal.scrollback {
+            self.preferences.terminal.scrollback = lines;
+            self.save_preferences(window, cx);
+        }
+    }
+
+    /// A row that switches a flag; the whole row is the click target. A
+    /// `nested` row depends on the one above and is inert while `enabled` is off.
+    #[allow(clippy::too_many_arguments)]
+    fn flag_row(
+        &self,
+        id: &'static str,
+        title: &str,
+        help: &str,
+        on: bool,
+        enabled: bool,
+        nested: bool,
+        set: fn(&mut mokkaterm_config::General, bool),
+        c: Chrome,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let row = div()
+            .id(id)
+            .when(!enabled, |d| d.opacity(0.5))
+            .when(enabled, |d| {
+                d.cursor_pointer()
+                    .hover(move |s| s.bg(rgb(mix(c.bar, c.text, 0.05))))
+                    .on_click(cx.listener(move |root, _, window, cx| {
+                        root.set_general(window, cx, |general| set(general, !on))
+                    }))
+            })
+            .child(setting_row(title, help, switch(on, c), nested, c));
+        row.into_any_element()
+    }
+
+    fn render_general_page(&mut self, c: Chrome, cx: &mut Context<Self>) -> Div {
+        let g = self.preferences.general.clone();
+        let closing = vec![
+            self.flag_row(
+                "flag-close-running",
+                t("general.close_running.title"),
+                t("general.close_running.help"),
+                g.confirm_close_running,
+                true,
+                false,
+                |g, v| g.confirm_close_running = v,
+                c,
+                cx,
+            ),
+            self.flag_row(
+                "flag-close-always",
+                t("general.close_always.title"),
+                t("general.close_always.help"),
+                g.confirm_close_always,
+                g.confirm_close_running,
+                true,
+                |g, v| g.confirm_close_always = v,
+                c,
+                cx,
+            ),
+            self.flag_row(
+                "flag-quit-running",
+                t("general.quit_running.title"),
+                t("general.quit_running.help"),
+                g.confirm_quit_running,
+                true,
+                false,
+                |g, v| g.confirm_quit_running = v,
+                c,
+                cx,
+            ),
+        ];
+        let clipboard = vec![
+            self.flag_row(
+                "flag-review-paste",
+                t("general.review_paste.title"),
+                t("general.review_paste.help"),
+                g.review_paste,
+                true,
+                false,
+                |g, v| g.review_paste = v,
+                c,
+                cx,
+            ),
+            self.flag_row(
+                "flag-copy-on-select",
+                t("general.copy_on_select.title"),
+                t("general.copy_on_select.help"),
+                g.copy_on_select,
+                true,
+                false,
+                |g, v| g.copy_on_select = v,
+                c,
+                cx,
+            ),
+            self.flag_row(
+                "flag-clipboard-write",
+                t("general.clipboard_write.title"),
+                t("general.clipboard_write.help"),
+                g.allow_clipboard_write,
+                true,
+                false,
+                |g, v| g.allow_clipboard_write = v,
+                c,
+                cx,
+            ),
+        ];
+        let behavior = vec![
+            self.flag_row(
+                "flag-scroll-on-input",
+                t("general.scroll_on_input.title"),
+                t("general.scroll_on_input.help"),
+                g.scroll_on_input,
+                true,
+                false,
+                |g, v| g.scroll_on_input = v,
+                c,
+                cx,
+            ),
+            self.flag_row(
+                "flag-bell",
+                t("general.bell.title"),
+                t("general.bell.help"),
+                g.bell_attention,
+                true,
+                false,
+                |g, v| g.bell_attention = v,
+                c,
+                cx,
+            ),
+            self.flag_row(
+                "flag-new-tab-after",
+                t("general.new_tab_after.title"),
+                t("general.new_tab_after.help"),
+                g.new_tab_after_current,
+                true,
+                false,
+                |g, v| g.new_tab_after_current = v,
+                c,
+                cx,
+            ),
+        ];
+        let updates = div()
+            .id("flag-updates")
+            .cursor_pointer()
+            .hover(move |s| s.bg(rgb(mix(c.bar, c.text, 0.05))))
+            .on_click(cx.listener(|root, _, window, cx| {
+                let enabled = !root.preferences.updates.check;
+                root.set_update_checks(enabled, window, cx)
+            }))
+            .child(setting_row(
+                t("general.updates.title"),
+                t("updates.help"),
+                switch(self.preferences.updates.check, c),
+                false,
+                c,
+            ))
+            .into_any_element();
+        div()
+            .flex()
+            .flex_col()
+            .gap_6()
+            .child(group(t("general.group.closing"), closing, c))
+            .child(group(t("general.group.clipboard"), clipboard, c))
+            .child(group(t("general.group.behavior"), behavior, c))
+            .child(group(t("general.group.updates"), vec![updates], c))
+    }
+
+    fn render_terminal_page(&mut self, c: Chrome, cx: &mut Context<Self>) -> Div {
+        let size = self.preferences.appearance.font_size;
+        let available = cx.text_system().all_font_names();
+        let using = choose_font(&self.preferences.appearance.font_family, &available);
+        let family = block_row(
+            t("terminal.font_family.title"),
+            t("terminal.font_family.help"),
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .child(div().w(px(300.)).child(Input::new(&self.ui.font_input)))
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(c.muted))
+                        .child(tr("terminal.font_family.using", &[("font", &using)])),
+                ),
+            c,
+        )
+        .into_any_element();
+        let font_size = setting_row(
+            t("terminal.font_size.title"),
+            t("terminal.font_size.help"),
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    stepper_button("font-size-down", "−", size > MIN_FONT_SIZE, c).on_click(
+                        cx.listener(|root, _, window, cx| {
+                            root.change_font_size(-FONT_STEP, window, cx)
+                        }),
+                    ),
+                )
+                .child(stepper_value(format!("{size:.0} pt"), 48.))
+                .child(
+                    stepper_button("font-size-up", "+", size < MAX_FONT_SIZE, c).on_click(
+                        cx.listener(|root, _, window, cx| {
+                            root.change_font_size(FONT_STEP, window, cx)
+                        }),
+                    ),
+                ),
+            false,
+            c,
+        )
+        .into_any_element();
+
+        let lines = self.preferences.terminal.scrollback;
+        let scrollback = setting_row(
+            t("terminal.scrollback.title"),
+            t("terminal.scrollback.help"),
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    stepper_button("scrollback-down", "−", lines > 0, c).on_click(cx.listener(
+                        |root, _, window, cx| root.change_scrollback(-1_000, window, cx),
+                    )),
+                )
+                .child(stepper_value(
+                    tr(
+                        "terminal.scrollback.value",
+                        &[("lines", &group_digits(lines))],
+                    ),
+                    104.,
+                ))
+                .child(
+                    stepper_button("scrollback-up", "+", lines < 10_000, c).on_click(
+                        cx.listener(|root, _, window, cx| {
+                            root.change_scrollback(1_000, window, cx)
+                        }),
+                    ),
+                ),
+            false,
+            c,
+        )
+        .into_any_element();
+
+        let field = |input: &Entity<InputState>| div().w(px(300.)).child(Input::new(input));
+        let shell_rows = vec![
+            setting_row(
+                t("terminal.shell.program.title"),
+                t("terminal.shell.program.help"),
+                field(&self.ui.shell_program),
+                false,
+                c,
+            )
+            .into_any_element(),
+            setting_row(
+                t("terminal.shell.args.title"),
+                t("terminal.shell.args.help"),
+                field(&self.ui.shell_args),
+                false,
+                c,
+            )
+            .into_any_element(),
+            setting_row(
+                t("terminal.shell.directory.title"),
+                t("terminal.shell.directory.help"),
+                field(&self.ui.shell_directory),
+                false,
+                c,
+            )
+            .into_any_element(),
+        ];
+        let note = if self.preferences.default_profile.is_some() {
+            t("terminal.shell.profile_note")
+        } else {
+            t("terminal.shell.note")
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap_6()
+            .child(group(t("terminal.group.font"), vec![family, font_size], c))
+            .child(group(t("terminal.group.history"), vec![scrollback], c))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(group(t("terminal.group.shell"), shell_rows, c))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(rgb(c.muted))
+                            .child(note),
+                    )
+                    .when_some(self.ui.shell_error.clone(), |d, message| {
+                        d.child(error_note(&message, c))
+                    }),
+            )
+    }
+
     // ----- rendering ---------------------------------------------------------
 
     pub(crate) fn render_settings(
@@ -589,94 +1289,159 @@ impl Root {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let mut tabs = div().flex().items_center().gap_6();
+        let mut nav = div().flex().flex_col().gap(px(2.));
         for (id, label, page) in [
             (
-                "settings-theme",
-                t("settings.tab.theme"),
-                SettingsPage::Theme,
+                "settings-general",
+                t("settings.nav.general"),
+                SettingsPage::General,
+            ),
+            (
+                "settings-appearance",
+                t("settings.nav.appearance"),
+                SettingsPage::Appearance,
+            ),
+            (
+                "settings-terminal",
+                t("settings.nav.terminal"),
+                SettingsPage::Terminal,
             ),
             (
                 "settings-shortcuts",
-                t("settings.tab.shortcuts"),
+                t("settings.nav.shortcuts"),
                 SettingsPage::Shortcuts,
             ),
             (
                 "settings-about",
-                t("settings.tab.about"),
+                t("settings.nav.about"),
                 SettingsPage::About,
             ),
         ] {
             let active = self.settings_page == page;
-            tabs = tabs.child(
+            nav = nav.child(
                 div()
                     .id(id)
-                    .flex()
-                    .flex_col()
+                    .px_3()
+                    .py(px(7.))
+                    .rounded_md()
                     .cursor_pointer()
+                    .text_size(px(13.))
+                    .bg(rgb(if active { c.selected } else { c.bg }))
                     .text_color(rgb(if active { c.text } else { c.muted }))
-                    .child(div().pb_3().child(label))
-                    .child(
-                        div()
-                            .h(px(2.))
-                            .w_full()
-                            .bg(rgb(if active { c.accent } else { c.bg })),
-                    )
-                    .on_click(cx.listener(move |root, _, window, cx| {
+                    .when(!active, |d| {
+                        d.hover(move |s| s.bg(rgb(c.bar)).text_color(rgb(c.text)))
+                    })
+                    .child(label)
+                    .on_click(cx.listener(move |root, _, _, cx| {
                         root.settings_page = page;
                         root.ui.capturing = None;
                         root.ui.message = None;
-                        let _ = window;
                         cx.notify();
                     })),
             );
         }
-        let mut page = div()
-            .id("settings-page")
-            .flex_1()
-            .overflow_y_scroll()
-            .px_8()
-            .py_6()
+        let sidebar = div()
+            .w(px(216.))
+            .flex_none()
             .flex()
             .flex_col()
             .gap_4()
-            .child(div().text_size(px(24.)).child(t("settings.title")))
+            .px_3()
+            .py_5()
+            .border_r_1()
+            .border_color(rgb(c.border))
             .child(
                 div()
-                    .text_size(px(13.))
+                    .px_3()
+                    .text_size(px(15.))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .child(t("settings.title")),
+            )
+            .child(nav)
+            .child(div().flex_1())
+            .child(
+                div()
+                    .px_3()
+                    .text_size(px(11.))
                     .text_color(rgb(c.muted))
-                    .child(t("settings.subtitle")),
+                    .child(t("settings.saved")),
             )
             .child(
                 div()
-                    .pt_3()
-                    .border_b_1()
+                    .id("settings-back")
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .px_3()
+                    .py(px(7.))
+                    .rounded_md()
+                    .cursor_pointer()
+                    .text_size(px(13.))
+                    .border_1()
                     .border_color(rgb(c.border))
-                    .child(tabs),
+                    .bg(rgb(c.bar))
+                    .hover(move |s| s.border_color(rgb(c.accent)))
+                    .child(t("settings.back"))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(c.muted))
+                            .child(t("settings.back.hint")),
+                    )
+                    .on_click(cx.listener(|root, _, window, cx| root.toggle_settings(window, cx))),
             );
-        page = match self.settings_page {
-            SettingsPage::Theme if self.ui.theme_editor.is_some() => {
-                page.child(self.render_theme_editor(c, window, cx))
-            }
-            SettingsPage::Theme => page.child(self.render_theme_page(c, window, cx)),
-            SettingsPage::Shortcuts => page.child(self.render_shortcuts_page(c, cx)),
-            SettingsPage::About => page.child(self.render_about_page(c, cx)),
+
+        let (title, help) = match self.settings_page {
+            SettingsPage::General => (
+                t("settings.page.general"),
+                Some(t("settings.page.general.help")),
+            ),
+            SettingsPage::Appearance => (
+                t("settings.page.appearance"),
+                Some(t("settings.page.appearance.help")),
+            ),
+            SettingsPage::Terminal => (
+                t("settings.page.terminal"),
+                Some(t("settings.page.terminal.help")),
+            ),
+            SettingsPage::Shortcuts => (t("shortcuts.title"), Some(t("shortcuts.help"))),
+            SettingsPage::About => (t("settings.page.about"), None),
         };
-        page = page.child(
-            div()
-                .pt_3()
-                .text_size(px(12.))
-                .text_color(rgb(c.muted))
-                .child(if self.ui.theme_editor.is_some() {
-                    t("settings.footer.editor")
-                } else {
-                    t("settings.footer.back")
-                }),
-        );
-        if let Some(error) = &self.error {
-            page = page.child(div().text_color(rgb(0xd7786c)).child(error.clone()));
+        let editing =
+            self.settings_page == SettingsPage::Appearance && self.ui.theme_editor.is_some();
+        let body = match self.settings_page {
+            SettingsPage::Appearance if editing => self.render_theme_editor(c, window, cx),
+            SettingsPage::General => self.render_general_page(c, cx),
+            SettingsPage::Appearance => self.render_theme_page(c, window, cx),
+            SettingsPage::Terminal => self.render_terminal_page(c, cx),
+            SettingsPage::Shortcuts => self.render_shortcuts_page(c, cx),
+            SettingsPage::About => self.render_about_page(c, cx),
+        };
+        let mut column = div().w_full().max_w(px(760.)).flex().flex_col().gap_6();
+        if !editing {
+            column = column.child(page_header(title, help, c));
         }
-        page.into_any_element()
+        column = column.child(body);
+        if let Some(error) = &self.error {
+            column = column.child(error_note(error, c));
+        }
+        div()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .flex()
+            .child(sidebar)
+            .child(
+                div()
+                    .id("settings-page")
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_y_scroll()
+                    .px_10()
+                    .py_8()
+                    .child(column),
+            )
+            .into_any_element()
     }
 
     fn theme_card(
@@ -764,37 +1529,33 @@ impl Root {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        let mut page = div().flex().flex_col().gap_4();
         // Mode.
-        page = page
-            .child(heading(t("theme.mode.title"), t("theme.mode.help"), c))
-            .child({
-                let mut modes = div().flex().flex_wrap().gap_2();
-                for (id, label, mode) in [
-                    ("mode-system", t("theme.mode.system"), Theme::System),
-                    ("mode-light", t("theme.mode.light"), Theme::Light),
-                    ("mode-dark", t("theme.mode.dark"), Theme::Dark),
-                ] {
-                    let active = self.preferences.appearance.theme == mode;
-                    modes = modes.child(
-                        div()
-                            .id(id)
-                            .px_4()
-                            .py_3()
-                            .rounded_md()
-                            .cursor_pointer()
-                            .bg(rgb(if active { c.selected } else { c.bar }))
-                            .border_1()
-                            .border_color(rgb(if active { c.accent } else { c.border }))
-                            .text_color(rgb(if active { c.text } else { c.muted }))
-                            .child(label)
-                            .on_click(cx.listener(move |root, _, window, cx| {
-                                root.set_theme(mode, window, cx)
-                            })),
-                    );
-                }
-                modes
-            });
+        let mut modes = segmented(c);
+        for (id, label, mode) in [
+            ("mode-system", t("theme.mode.system"), Theme::System),
+            ("mode-light", t("theme.mode.light"), Theme::Light),
+            ("mode-dark", t("theme.mode.dark"), Theme::Dark),
+        ] {
+            let active = self.preferences.appearance.theme == mode;
+            modes = modes.child(segment(id, label, active, c).on_click(
+                cx.listener(move |root, _, window, cx| root.set_theme(mode, window, cx)),
+            ));
+        }
+        let mode_row = setting_row(t("theme.mode.title"), t("theme.mode.help"), modes, false, c)
+            .into_any_element();
+        let opacity = setting_row(
+            t("theme.opacity.title"),
+            t("theme.opacity.help"),
+            self.render_opacity(c, cx),
+            false,
+            c,
+        )
+        .into_any_element();
+        let mut page = div().flex().flex_col().gap_6().child(group(
+            t("theme.group.display"),
+            vec![mode_row, opacity],
+            c,
+        ));
         // Preferred light and dark themes.
         for (title, help, variant) in [
             (
@@ -814,36 +1575,31 @@ impl Root {
                 let active = entry.id == chosen;
                 cards = cards.child(self.theme_card(variant, &entry, active, c, cx));
             }
-            page = page.child(heading(title, help, c)).child(cards);
-        }
-        // Opacity.
-        page = page
-            .child(heading(
-                t("theme.opacity.title"),
-                t("theme.opacity.help"),
+            page = page.child(group(
+                title,
+                vec![help_block(help, cards, c).into_any_element()],
                 c,
-            ))
-            .child(self.render_opacity(c, cx));
-        // Theme editor entry points.
-        page = page
-            .child(heading(t("theme.editor.title"), t("theme.editor.help"), c))
-            .child(div().flex().child(
+            ));
+        }
+        // Your themes: new, duplicate, edit, delete.
+        let mut rows = vec![
+            setting_row(
+                t("theme.editor.title"),
+                t("theme.editor.help"),
                 button("theme-new", t("theme.editor.new"), true, c).on_click(cx.listener(
                     |root, _, window, cx| root.open_theme_editor(EditorSource::New, window, cx),
                 )),
-            ));
+                false,
+                c,
+            )
+            .into_any_element(),
+        ];
         for variant in [ThemeVariant::Light, ThemeVariant::Dark] {
             for entry in theme_entries(&self.preferences, variant) {
-                page = page.child(self.theme_row(variant, &entry, c, cx));
+                rows.push(self.theme_row(variant, &entry, c, cx).into_any_element());
             }
         }
-        page.child(
-            div()
-                .pt_2()
-                .text_size(px(12.))
-                .text_color(rgb(c.muted))
-                .child(t("theme.saved_note")),
-        )
+        page.child(group(t("theme.group.yours"), rows, c))
     }
 
     fn theme_row(
@@ -908,9 +1664,8 @@ impl Root {
             .flex()
             .items_center()
             .gap_3()
+            .px_4()
             .py_2()
-            .border_b_1()
-            .border_color(rgb(c.border))
             .child(swatches)
             .child(div().flex_1().child(entry.name.clone()))
             .child(
@@ -1423,38 +2178,25 @@ impl Root {
         let query = self.ui.search.read(cx).value().trim().to_lowercase();
         let effective = keymap::effective(&self.preferences.shortcuts, mac);
 
-        let mut page = div().flex().flex_col().gap_3();
-        page = page
-            .child(heading(t("shortcuts.title"), t("shortcuts.help"), c))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .child(
-                        div()
-                            .w(px(320.))
-                            .child(Input::new(&self.ui.search).cleanable(true)),
-                    )
-                    .child(
-                        small_button("shortcuts-reset-all", t("shortcuts.reset_all"), c).on_click(
-                            cx.listener(|root, _, window, cx| root.reset_all_shortcuts(window, cx)),
-                        ),
+        let mut page = div().flex().flex_col().gap_6();
+        page = page.child(
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .child(
+                    div()
+                        .w(px(320.))
+                        .child(Input::new(&self.ui.search).cleanable(true)),
+                )
+                .child(
+                    small_button("shortcuts-reset-all", t("shortcuts.reset_all"), c).on_click(
+                        cx.listener(|root, _, window, cx| root.reset_all_shortcuts(window, cx)),
                     ),
-            );
+                ),
+        );
         if let Some(message) = &self.ui.message {
-            page = page.child(
-                div()
-                    .px_3()
-                    .py_2()
-                    .rounded_md()
-                    .bg(rgb(c.bar))
-                    .border_1()
-                    .border_color(rgb(0xd7786c))
-                    .text_size(px(12.))
-                    .text_color(rgb(0xd7786c))
-                    .child(message.clone()),
-            );
+            page = page.child(error_note(message, c));
         }
         let mut shown = 0;
         let mut groups: Vec<&str> = Vec::new();
@@ -1464,7 +2206,7 @@ impl Root {
             }
         }
         for group in groups {
-            let mut list = div().flex().flex_col();
+            let mut list: Vec<AnyElement> = Vec::new();
             let mut count = 0;
             for (spec, chords) in effective.iter().filter(|(s, _)| s.group == group) {
                 let display = chords
@@ -1512,10 +2254,9 @@ impl Root {
                     .flex()
                     .items_center()
                     .gap_3()
+                    .px_4()
                     .py_2()
-                    .border_b_1()
-                    .border_color(rgb(c.border))
-                    .child(div().flex_1().child(label))
+                    .child(div().flex_1().text_size(px(13.)).child(label))
                     .child(pill);
                 row = row.child(
                     div()
@@ -1535,22 +2276,15 @@ impl Root {
                             )
                         }),
                 );
-                list = list.child(row);
+                list.push(row.into_any_element());
             }
             if count > 0 {
                 shown += count;
-                page = page
-                    .child(
-                        div()
-                            .pt_3()
-                            .text_size(px(15.))
-                            .child(t(&format!("group.{group}"))),
-                    )
-                    .child(list);
+                page = page.child(self::group(t(&format!("group.{group}")), list, c));
             }
         }
         // Fixed shortcuts, for reference.
-        let mut fixed = div().flex().flex_col();
+        let mut fixed: Vec<AnyElement> = Vec::new();
         let mut fixed_count = 0;
         for (id, mac_keys, other_keys) in keymap::FIXED {
             let keys = if mac { *mac_keys } else { *other_keys };
@@ -1560,14 +2294,14 @@ impl Root {
                 continue;
             }
             fixed_count += 1;
-            fixed = fixed.child(
+            fixed.push(
                 div()
                     .flex()
                     .items_center()
                     .gap_3()
+                    .px_4()
                     .py_2()
-                    .border_b_1()
-                    .border_color(rgb(c.border))
+                    .text_size(px(13.))
                     .child(div().flex_1().text_color(rgb(c.muted)).child(label))
                     .child(
                         div()
@@ -1580,25 +2314,25 @@ impl Root {
                             .text_color(rgb(c.muted))
                             .child(keys),
                     )
-                    .child(div().w(px(84.))),
+                    .child(div().w(px(84.)))
+                    .into_any_element(),
             );
         }
         if fixed_count > 0 {
             shown += fixed_count;
-            page = page
-                .child(
-                    div()
-                        .pt_3()
-                        .text_size(px(15.))
-                        .child(t("shortcuts.fixed.title")),
-                )
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(rgb(c.muted))
-                        .child(t("shortcuts.fixed.help")),
-                )
-                .child(fixed);
+            page = page.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(self::group(t("shortcuts.fixed.title"), fixed, c))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(rgb(c.muted))
+                            .child(t("shortcuts.fixed.help")),
+                    ),
+            );
         }
         if shown == 0 {
             page = page.child(

@@ -35,10 +35,70 @@ pub struct Preferences {
     pub themes: std::collections::BTreeMap<String, CustomTheme>,
     /// Shortcut overrides: action id → chord such as `cmd+shift+t`.
     pub shortcuts: std::collections::BTreeMap<String, String>,
+    /// Behaviour of the application. Only written when it differs from the
+    /// default, so files saved by this version stay readable by older ones.
+    #[serde(skip_serializing_if = "General::is_default")]
+    pub general: General,
     /// Only written to the file when it differs from the default, so files
     /// saved by this version stay readable by older ones.
     #[serde(skip_serializing_if = "Updates::is_default")]
     pub updates: Updates,
+}
+/// Behaviour flags: what the application asks, forwards and reacts to.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct General {
+    /// Show the paste review window before text reaches the shell. When off,
+    /// text that is unsafe to send as typed (several lines without bracketed
+    /// paste, or longer than the limit) is still reviewed.
+    pub review_paste: bool,
+    /// Ask before closing a terminal that is running a process.
+    pub confirm_close_running: bool,
+    /// Ask before closing any terminal, even an idle one. Only applies while
+    /// `confirm_close_running` is on.
+    pub confirm_close_always: bool,
+    /// Ask before quitting while a terminal is running a process.
+    pub confirm_quit_running: bool,
+    /// Copy the selection to the clipboard as soon as it is made.
+    pub copy_on_select: bool,
+    /// Let programs write to the clipboard (OSC 52).
+    pub allow_clipboard_write: bool,
+    /// Ask the system for attention when a program rings the bell.
+    pub bell_attention: bool,
+    /// Jump back to the prompt when typing or pasting while scrolled up.
+    pub scroll_on_input: bool,
+    /// Open new tabs right after the current one instead of at the end.
+    pub new_tab_after_current: bool,
+}
+impl Default for General {
+    fn default() -> Self {
+        Self {
+            review_paste: true,
+            confirm_close_running: true,
+            confirm_close_always: false,
+            confirm_quit_running: true,
+            copy_on_select: false,
+            allow_clipboard_write: true,
+            bell_attention: true,
+            scroll_on_input: true,
+            new_tab_after_current: false,
+        }
+    }
+}
+impl General {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+    /// Whether closing a terminal needs a confirmation, given whether it is
+    /// running a process (`None` when that could not be determined).
+    pub fn confirms_close(&self, running: Option<bool>) -> bool {
+        self.confirm_close_running && (self.confirm_close_always || running != Some(false))
+    }
+    /// Whether quitting needs a confirmation, given whether any terminal is
+    /// running a process (`None` when that could not be determined).
+    pub fn confirms_quit(&self, running: Option<bool>) -> bool {
+        self.confirm_quit_running && running != Some(false)
+    }
 }
 /// Update checks.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -182,6 +242,7 @@ impl Default for Preferences {
             profiles: Default::default(),
             themes: Default::default(),
             shortcuts: Default::default(),
+            general: General::default(),
             updates: Updates::default(),
         }
     }

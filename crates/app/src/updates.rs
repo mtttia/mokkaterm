@@ -1,7 +1,7 @@
 //! Update notices: a background check against the signed release manifest, a
 //! status-bar link when a newer release exists and the About settings page.
 use super::*;
-use crate::settings::{button, heading};
+use crate::settings::{button, card, setting_row};
 use gpui::Div;
 use mokkaterm_update::{Endpoints, PUBLIC_KEY, Update, check, current_version};
 
@@ -108,35 +108,17 @@ impl Root {
         cx.notify();
     }
 
-    fn set_update_checks(&mut self, enabled: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn set_update_checks(
+        &mut self,
+        enabled: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.preferences.updates.check = enabled;
         self.save_preferences(window, cx);
     }
 
     pub(crate) fn render_about_page(&mut self, c: Chrome, cx: &mut Context<Self>) -> Div {
-        let mut choices = div().flex().flex_wrap().gap_2();
-        for (id, label, enabled) in [
-            ("updates-on", t("updates.auto.on"), true),
-            ("updates-off", t("updates.auto.off"), false),
-        ] {
-            let active = self.preferences.updates.check == enabled;
-            choices = choices.child(
-                div()
-                    .id(id)
-                    .px_4()
-                    .py_3()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .bg(rgb(if active { c.selected } else { c.bar }))
-                    .border_1()
-                    .border_color(rgb(if active { c.accent } else { c.border }))
-                    .text_color(rgb(if active { c.text } else { c.muted }))
-                    .child(label)
-                    .on_click(cx.listener(move |root, _, window, cx| {
-                        root.set_update_checks(enabled, window, cx)
-                    })),
-            );
-        }
         let (status, status_color) = match (&self.updates.check, &self.updates.available) {
             (CheckState::Checking, _) => (t("updates.checking").to_owned(), c.muted),
             (CheckState::Failed(error), _) => {
@@ -159,23 +141,32 @@ impl Root {
                     .on_click(cx.listener(move |_, _, _, cx| cx.open_url(&url))),
             );
         }
-        div()
-            .flex()
-            .flex_col()
-            .gap_4()
-            .child(heading(
+        let path = self.path.clone();
+        let location = path.display().to_string();
+        let rows = vec![
+            setting_row(
                 &tr("about.version", &[("version", current_version())]),
                 t("about.help"),
+                actions,
+                false,
                 c,
-            ))
-            .child(heading(t("updates.title"), t("updates.help"), c))
-            .child(choices)
-            .child(actions)
-            .child(
-                div()
-                    .text_size(px(13.))
-                    .text_color(rgb(status_color))
-                    .child(status),
             )
+            .into_any_element(),
+            setting_row(
+                t("about.config.title"),
+                &location,
+                button("config-reveal", t("about.config.reveal"), false, c)
+                    .on_click(cx.listener(move |_, _, _, cx| cx.reveal_path(&path))),
+                false,
+                c,
+            )
+            .into_any_element(),
+        ];
+        div().flex().flex_col().gap_3().child(card(rows, c)).child(
+            div()
+                .text_size(px(13.))
+                .text_color(rgb(status_color))
+                .child(status),
+        )
     }
 }

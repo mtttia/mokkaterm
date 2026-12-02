@@ -7,7 +7,7 @@ const releases = 'https://github.com/mtttia/mokkaterm/releases/latest';
 const repo = 'https://github.com/mtttia/mokkaterm';
 const title = 'MokkaTerm: a terminal with nothing to hide';
 const description =
-  'MokkaTerm is a keyboard-first terminal for macOS, written in Rust. Tabs, split panes, 13 themes and a paste filter, with no accounts, no cloud and no telemetry.';
+  'MokkaTerm is a keyboard-first terminal for macOS, written in Rust. Tabs, split panes, 13 themes, a paste filter and settings for nearly everything, with no accounts, no cloud and no telemetry.';
 
 const steps = [
   {
@@ -39,7 +39,7 @@ const steps = [
     n: 4,
     name: 'Paste filter',
     title: 'Every paste goes through a filter.',
-    body: 'A dialog lets you read and edit the text before it reaches the shell. Control characters are stripped, anything over <strong>64 KiB</strong> is refused, and multi-line text is refused unless the program asked for bracketed paste.',
+    body: 'A dialog lets you read and edit the text before it reaches the shell. Control characters are stripped, anything over <strong>64 KiB</strong> is refused, and multi-line text is refused unless the program asked for bracketed paste. Prefer no dialog? Turn it off, and the unsafe cases are still reviewed.',
     shot: { src: 'paste-dialog.png', alt: 'The paste confirmation dialog with an editable text field', cap: 'Paste confirmation' },
   },
   {
@@ -68,7 +68,8 @@ const spec = [
   ['History', 'Up to 10,000 lines'],
   ['Themes', '13 built in, plus your own'],
   ['Opacity', '50% to 100%'],
-  ['Configuration', 'One TOML file'],
+  ['Configuration', 'One TOML file, or five Settings pages'],
+  ['Confirmations', 'Closing, quitting, pasting: each a switch'],
   ['Network', 'A signed update check, once a day'],
   ['Telemetry', 'None'],
   ['Runs on', 'macOS 13+, Apple Silicon'],

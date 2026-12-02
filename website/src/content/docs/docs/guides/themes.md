@@ -1,11 +1,11 @@
 ---
 title: Themes and appearance
-description: Built-in themes, the theme editor, opacity and fonts.
+description: Built-in themes, the theme editor, opacity and fonts, all on the Appearance and Terminal pages.
 sidebar:
-  order: 3
+  order: 4
 ---
 
-![The Theme settings screen with the Mokka theme](/mokkaterm/shots/settings-theme.png)
+![The Appearance page with mode, opacity and the preferred light theme](/mokkaterm/shots/settings-appearance.png)
 
 The theme is global: it changes terminal colours, the tab bar, the status bar, settings and dialogs. The default is **Mokka**, in coffee and cream tones taken from the logo.
 
@@ -26,5 +26,5 @@ Themes can also be written in the configuration file, see [Configuration](../../
 
 ## Opacity and font
 
-- Background opacity is adjustable from **50% to 100%**, default **92%**. How visible the effect is depends on the system and on what sits behind the window.
-- Font and size are set in the TOML file; change the size at runtime with `Cmd-+` / `Cmd--` or the RESIZE menu. With `font_family = "auto"` MokkaTerm looks for an installed monospace Nerd Font and falls back to a system font.
+- Background opacity is adjustable from **50% to 100%**, default **92%**, in the **Display** group of **Settings → Appearance**. How visible the effect is depends on the system and on what sits behind the window.
+- Font family and size are in **Settings → Terminal** (see [Settings](../settings/#terminal)); the family applies to open terminals as soon as you press `Enter`. You can also change the size with `Cmd-+` / `Cmd--` or the RESIZE menu. With `font_family = "auto"` MokkaTerm looks for an installed monospace Nerd Font and falls back to a system font.

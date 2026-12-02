@@ -2,7 +2,7 @@
 title: Selection, copy and paste
 description: Mouse selection, the paste confirmation dialog and clipboard writes from programs.
 sidebar:
-  order: 4
+  order: 5
 ---
 
 ## Selecting text
@@ -16,7 +16,7 @@ sidebar:
 
 ![The paste confirmation dialog](/mokkaterm/shots/paste-dialog.png)
 
-Every paste opens a dialog with an editable multi-line field. **Cancel** closes it; **Paste** sends the edited text to the original pane. `Esc` cancels and `Cmd-Enter` (`Ctrl-Enter` on Linux) confirms.
+By default every paste opens a dialog with an editable multi-line field. You can turn the dialog off in **Settings → General → Review text before pasting** (`review_paste = false`); see below for what is still reviewed. **Cancel** closes it; **Paste** sends the edited text to the original pane. `Esc` cancels and `Cmd-Enter` (`Ctrl-Enter` on Linux) confirms.
 
 Before sending:
 
@@ -26,6 +26,14 @@ Before sending:
 
 Bracketed paste adds the delimiters the protocol requires.
 
+### With the review turned off
+
+Text that is safe to send as typed goes straight to the shell, after the same control-character filter. Text that cannot be sent as typed is **still reviewed**: multi-line text for a program without bracketed paste, and anything over 65,536 bytes. The off switch lowers the friction, not the protection.
+
+## Copy on select
+
+Turn on **Copy text when you select it** (`copy_on_select`) to copy the selection to the clipboard as soon as you release the mouse. It is off by default.
+
 ## Clipboard writes from programs (OSC 52)
 
-OSC 52 is enabled for **writing only**. A program (Claude Code copies its selection this way) can write to the system clipboard, only from the active pane, up to 1 MiB, and it cannot read the clipboard. Pasting still goes through the confirmation dialog. OSC sequences over 4,096 bytes (512 KiB for OSC 52) are discarded up to the terminator to bound parser memory.
+OSC 52 is enabled for **writing only**, and **Let programs write to the clipboard** (`allow_clipboard_write`) turns it off entirely. A program (Claude Code copies its selection this way) can write to the system clipboard, only from the active pane, up to 1 MiB, and it cannot read the clipboard. Pasting still goes through the review described above. OSC sequences over 4,096 bytes (512 KiB for OSC 52) are discarded up to the terminator to bound parser memory.
