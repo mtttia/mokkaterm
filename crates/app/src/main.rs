@@ -494,7 +494,7 @@ impl View {
             self.status = Some(format!("Input error: {e}"));
         }
     }
-    fn on_key(&mut self, ev: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let k = &ev.keystroke;
         if self.bindings.lookup(k).is_some() {
             return;
@@ -534,7 +534,7 @@ impl View {
             return;
         }
         if let Some(bytes) = key_bytes(
-            &ev.keystroke,
+            &with_capslock(&ev.keystroke, window.capslock().on),
             self.terminal.term().mode().contains(TermMode::APP_CURSOR),
         ) {
             if self.preferences.general.scroll_on_input {
@@ -842,6 +842,19 @@ impl View {
             cx.notify();
         }
     }
+}
+/// The keystroke as typed with Caps Lock taken into account. GPUI builds
+/// `key_char` from Shift and Option only, so with Caps Lock on letters would
+/// still arrive in lower case. As on macOS, Caps Lock upper-cases letters
+/// (with or without Shift) and leaves digits and symbols alone.
+fn with_capslock(k: &gpui::Keystroke, capslock: bool) -> gpui::Keystroke {
+    let mut k = k.clone();
+    if capslock && !k.modifiers.control && !k.modifiers.platform {
+        k.key_char = k
+            .key_char
+            .map(|text| text.chars().flat_map(char::to_uppercase).collect());
+    }
+    k
 }
 fn key_bytes(k: &gpui::Keystroke, application_cursor: bool) -> Option<Vec<u8>> {
     if k.modifiers.platform {
@@ -2891,10 +2904,11 @@ impl Root {
                     && !event.keystroke.modifiers.platform
                     && !event.keystroke.modifiers.alt =>
                 {
-                    let text = event.keystroke.key_char.as_deref().or_else(|| {
-                        (event.keystroke.key.chars().count() == 1)
-                            .then_some(event.keystroke.key.as_str())
-                    });
+                    let typed = with_capslock(&event.keystroke, window.capslock().on);
+                    let text = typed
+                        .key_char
+                        .as_deref()
+                        .or_else(|| (typed.key.chars().count() == 1).then_some(typed.key.as_str()));
                     if let Some(text) = text
                         && !text.chars().any(char::is_control)
                         && name.len() + text.len() <= 128
@@ -2931,10 +2945,11 @@ impl Root {
                     && !event.keystroke.modifiers.platform
                     && !event.keystroke.modifiers.alt =>
                 {
-                    let text = event.keystroke.key_char.as_deref().or_else(|| {
-                        (event.keystroke.key.chars().count() == 1)
-                            .then_some(event.keystroke.key.as_str())
-                    });
+                    let typed = with_capslock(&event.keystroke, window.capslock().on);
+                    let text = typed
+                        .key_char
+                        .as_deref()
+                        .or_else(|| (typed.key.chars().count() == 1).then_some(typed.key.as_str()));
                     if let Some(text) = text
                         && !text.chars().any(char::is_control)
                         && name.len() + text.len() <= 128
@@ -4262,6 +4277,52 @@ mod tests {
             }
         }
         Ok(())
+    }
+
+    #[test]
+    fn capslock_upper_cases_letters_only() {
+        let typed = |key: &str, ch: &str, shift: bool, control: bool| {
+            let mut k = gpui::Keystroke {
+                key: key.into(),
+                key_char: (!control).then(|| ch.into()),
+                ..Default::default()
+            };
+            k.modifiers.shift = shift;
+            k.modifiers.control = control;
+            k
+        };
+        let bytes = |k: &gpui::Keystroke, caps| key_bytes(&with_capslock(k, caps), false);
+        assert_eq!(
+            bytes(&typed("a", "a", false, false), true),
+            Some(b"A".to_vec())
+        );
+        assert_eq!(
+            bytes(&typed("a", "a", false, false), false),
+            Some(b"a".to_vec())
+        );
+        // Shift with Caps Lock still gives upper case on macOS.
+        assert_eq!(
+            bytes(&typed("a", "A", true, false), true),
+            Some(b"A".to_vec())
+        );
+        assert_eq!(
+            bytes(&typed("è", "è", false, false), true),
+            Some("È".as_bytes().to_vec())
+        );
+        assert_eq!(
+            bytes(&typed("1", "1", false, false), true),
+            Some(b"1".to_vec())
+        );
+        assert_eq!(
+            bytes(&typed(";", ";", false, false), true),
+            Some(b";".to_vec())
+        );
+        // Control chords are unchanged: Ctrl-C is still ETX.
+        assert_eq!(bytes(&typed("c", "", false, true), true), Some(vec![3]));
+        // Keys without text keep their escape sequences.
+        let mut up = typed("up", "", false, false);
+        up.key_char = None;
+        assert_eq!(bytes(&up, true), Some(b"\x1b[A".to_vec()));
     }
 
     #[test]
