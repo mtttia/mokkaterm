@@ -16,6 +16,7 @@ use mokkaterm_workspace::{Axis, Direction, Layout, PaneId, SessionDescriptor, Se
 use portable_pty::{CommandBuilder, PtySize};
 
 mod bindings;
+mod keyboard;
 mod settings;
 mod updates;
 
@@ -489,6 +490,25 @@ impl gpui::EventEmitter<PasteRequested> for View {}
 struct SessionTerminated;
 impl gpui::EventEmitter<SessionTerminated> for View {}
 impl View {
+    /// The keyboard encoding the program in this pane asked for.
+    fn key_modes(&self) -> keyboard::KeyModes {
+        let mode = *self.terminal.term().mode();
+        let kitty = [
+            (TermMode::DISAMBIGUATE_ESC_CODES, 1),
+            (TermMode::REPORT_EVENT_TYPES, 2),
+            (TermMode::REPORT_ALTERNATE_KEYS, 4),
+            (TermMode::REPORT_ALL_KEYS_AS_ESC, 8),
+            (TermMode::REPORT_ASSOCIATED_TEXT, 16),
+        ]
+        .into_iter()
+        .filter(|(flag, _)| mode.contains(*flag))
+        .fold(0, |bits, (_, bit)| bits | bit);
+        keyboard::KeyModes {
+            application_cursor: mode.contains(TermMode::APP_CURSOR),
+            kitty,
+            modify_other_keys: self.terminal.modify_other_keys(),
+        }
+    }
     fn write(&mut self, b: Vec<u8>) {
         if let Err(e) = self.session.write(b) {
             self.status = Some(format!("Input error: {e}"));
@@ -533,9 +553,10 @@ impl View {
             }
             return;
         }
-        if let Some(bytes) = key_bytes(
+        if let Some(bytes) = keyboard::encode(
             &with_capslock(&ev.keystroke, window.capslock().on),
-            self.terminal.term().mode().contains(TermMode::APP_CURSOR),
+            ev.is_held,
+            self.key_modes(),
         ) {
             if self.preferences.general.scroll_on_input {
                 self.terminal.scroll_to_bottom();
@@ -856,91 +877,6 @@ fn with_capslock(k: &gpui::Keystroke, capslock: bool) -> gpui::Keystroke {
     }
     k
 }
-fn key_bytes(k: &gpui::Keystroke, application_cursor: bool) -> Option<Vec<u8>> {
-    if k.modifiers.platform {
-        return None;
-    }
-    // Zsh's ZLE and readline use Meta-b/Meta-f for backward/forward-word.
-    // Do not prepend Escape to a complete cursor-key escape sequence.
-    if k.modifiers.alt && !k.modifiers.control && !k.modifiers.shift {
-        match k.key.as_str() {
-            "left" => return Some(b"\x1bb".to_vec()),
-            "right" => return Some(b"\x1bf".to_vec()),
-            _ => {}
-        }
-    }
-    let text = match k.key.as_str() {
-        "enter" => Some("\r".into()),
-        "backspace" => Some("\x7f".into()),
-        "tab" => Some("\t".into()),
-        "escape" => Some("\x1b".into()),
-        "delete" => Some("\x1b[3~".into()),
-        "home" => Some(
-            if application_cursor {
-                "\x1bOH"
-            } else {
-                "\x1b[H"
-            }
-            .into(),
-        ),
-        "end" => Some(
-            if application_cursor {
-                "\x1bOF"
-            } else {
-                "\x1b[F"
-            }
-            .into(),
-        ),
-        "pageup" => Some("\x1b[5~".into()),
-        "pagedown" => Some("\x1b[6~".into()),
-        "up" => Some(
-            if application_cursor {
-                "\x1bOA"
-            } else {
-                "\x1b[A"
-            }
-            .into(),
-        ),
-        "down" => Some(
-            if application_cursor {
-                "\x1bOB"
-            } else {
-                "\x1b[B"
-            }
-            .into(),
-        ),
-        "right" => Some(
-            if application_cursor {
-                "\x1bOC"
-            } else {
-                "\x1b[C"
-            }
-            .into(),
-        ),
-        "left" => Some(
-            if application_cursor {
-                "\x1bOD"
-            } else {
-                "\x1b[D"
-            }
-            .into(),
-        ),
-        _ if k.modifiers.control && k.key.len() == 1 => k.key.as_bytes().first().and_then(|b| {
-            b.is_ascii_alphabetic()
-                .then(|| String::from(char::from(b.to_ascii_lowercase() - b'a' + 1)))
-        }),
-        _ => k
-            .key_char
-            .clone()
-            .or_else(|| (k.key.len() == 1).then(|| k.key.clone())),
-    }?;
-    let mut bytes = text.into_bytes();
-    if k.modifiers.alt {
-        bytes.insert(0, 27);
-    }
-    Some(bytes)
-}
-
 /// The PTY is untrusted; clipboard input is explicit and control escapes are removed.
 fn paste_bytes(text: &str, bracketed: bool) -> Option<Vec<u8>> {
     if text.len() > 65_536 || (!bracketed && text.contains(['\n', '\r'])) {
@@ -3838,6 +3774,17 @@ fn main() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Legacy encoding (no keyboard protocol requested).
+    fn key_bytes(k: &gpui::Keystroke, application_cursor: bool) -> Option<Vec<u8>> {
+        keyboard::encode(
+            k,
+            false,
+            keyboard::KeyModes {
+                application_cursor,
+                ..Default::default()
+            },
+        )
+    }
 
     /// Shortcut for a key press with the default bindings of the current platform.
     fn global_shortcut(k: &gpui::Keystroke) -> Option<GlobalShortcut> {

@@ -437,3 +437,64 @@ fn triple_click_selects_the_line_without_the_trailing_newline() {
     assert_eq!(SelectionKind::from_click_count(3), SelectionKind::Line);
     assert_eq!(SelectionKind::from_click_count(7), SelectionKind::Line);
 }
+
+#[test]
+fn kitty_keyboard_protocol_is_negotiated() {
+    use alacritty_terminal::term::TermMode;
+    let mut terminal = Terminal::new(Size {
+        columns: 20,
+        lines: 4,
+    })
+    .unwrap();
+    // Programs probe with `CSI ? u` and only enable the protocol on a reply.
+    let reply = terminal.advance(b"\x1b[?u");
+    assert!(
+        reply
+            .iter()
+            .any(|e| matches!(e, Event::PtyWrite(text) if text == "\x1b[?0u")),
+        "the terminal answers the kitty keyboard query"
+    );
+    terminal.advance(b"\x1b[>1u");
+    assert!(
+        terminal
+            .term()
+            .mode()
+            .contains(TermMode::DISAMBIGUATE_ESC_CODES)
+    );
+    let reply = terminal.advance(b"\x1b[?u");
+    assert!(
+        reply
+            .iter()
+            .any(|e| matches!(e, Event::PtyWrite(text) if text == "\x1b[?1u"))
+    );
+    terminal.advance(b"\x1b[<u");
+    assert!(
+        !terminal
+            .term()
+            .mode()
+            .contains(TermMode::DISAMBIGUATE_ESC_CODES)
+    );
+}
+
+#[test]
+fn modify_other_keys_is_tracked_across_chunks() {
+    let mut terminal = Terminal::new(Size {
+        columns: 20,
+        lines: 4,
+    })
+    .unwrap();
+    assert_eq!(terminal.modify_other_keys(), 0);
+    terminal.advance(b"text\x1b[>4;");
+    terminal.advance(b"2mmore");
+    assert_eq!(terminal.modify_other_keys(), 2);
+    terminal.advance(b"\x1b[>4;1m");
+    assert_eq!(terminal.modify_other_keys(), 1);
+    terminal.advance(b"\x1b[>4m");
+    assert_eq!(terminal.modify_other_keys(), 0);
+    terminal.advance(b"\x1b[>4;2m");
+    terminal.advance(b"\x1bc");
+    assert_eq!(terminal.modify_other_keys(), 0, "a full reset clears it");
+    // Other `CSI >` sequences leave it alone.
+    terminal.advance(b"\x1b[>4;2m\x1b[>1u\x1b[>5;1m");
+    assert_eq!(terminal.modify_other_keys(), 2);
+}

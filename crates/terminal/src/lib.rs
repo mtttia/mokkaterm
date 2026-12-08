@@ -70,6 +70,7 @@ pub struct Terminal {
     parser: Processor,
     events: Events,
     osc_guard: OscGuard,
+    modify_other_keys: ModifyOtherKeys,
     selection_anchor: Option<alacritty_terminal::index::Point>,
     selection_kind: SelectionKind,
 }
@@ -91,6 +92,9 @@ impl Terminal {
                     // Programs may write to the clipboard (Claude Code copies its own
                     // selection this way); reading it back stays disabled.
                     osc52: Osc52::OnlyCopy,
+                    // Programs that ask for the kitty keyboard protocol get
+                    // distinct sequences for chords such as Shift-Enter.
+                    kitty_keyboard: true,
                     ..Config::default()
                 },
                 &size,
@@ -99,6 +103,7 @@ impl Terminal {
             parser: Processor::new(),
             events,
             osc_guard: OscGuard::default(),
+            modify_other_keys: ModifyOtherKeys::default(),
             selection_anchor: None,
             selection_kind: SelectionKind::Simple,
         })
@@ -107,6 +112,7 @@ impl Terminal {
     /// Process one chunk. The caller must handle responses and policy-sensitive events.
     pub fn advance(&mut self, bytes: &[u8]) -> Vec<Event> {
         let anchor_at_start = self.selection_anchor_at_start();
+        self.modify_other_keys.scan(bytes);
         for step in self.osc_guard.filter(bytes) {
             match step {
                 OscStep::Bytes(bytes) => self.parser.advance(&mut self.term, &bytes),
@@ -115,6 +121,12 @@ impl Terminal {
         }
         self.restore_selection_anchor(anchor_at_start);
         std::mem::take(&mut self.events.0.borrow_mut())
+    }
+
+    /// The xterm `modifyOtherKeys` level the program asked for (0, 1 or 2).
+    /// `alacritty_terminal` parses the request but does not keep it.
+    pub fn modify_other_keys(&self) -> u8 {
+        self.modify_other_keys.level
     }
 
     pub fn resize(&mut self, size: Size) -> bool {
@@ -217,6 +229,51 @@ fn valid_size(size: Size) -> bool {
 
 /// Bound OSC sequences before feeding vte's std-backed, unbounded OSC buffer.
 /// Oversized OSC payloads reset the parser and are discarded through their terminator.
+/// Follows `CSI > 4 ; n m` (set `modifyOtherKeys`), `CSI > 4 m` (reset) and
+/// `ESC c` (full reset) across chunk boundaries.
+#[derive(Default)]
+struct ModifyOtherKeys {
+    level: u8,
+    /// Bytes of `ESC [ > 4` matched so far, then 4 while reading `; n`.
+    matched: u8,
+    value: Option<u32>,
+}
+impl ModifyOtherKeys {
+    fn scan(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.matched = match (self.matched, byte) {
+                (_, 0x1b) => 1,
+                (1, b'c') => {
+                    self.level = 0;
+                    0
+                }
+                (1, b'[') => 2,
+                (2, b'>') => 3,
+                (3, b'4') => {
+                    self.value = None;
+                    4
+                }
+                (4, b';') => 5,
+                (5, b'0'..=b'9') => {
+                    let digit = u32::from(byte - b'0');
+                    self.value = Some(
+                        self.value
+                            .unwrap_or(0)
+                            .saturating_mul(10)
+                            .saturating_add(digit),
+                    );
+                    5
+                }
+                (4 | 5, b'm') => {
+                    self.level = self.value.unwrap_or(0).min(2) as u8;
+                    0
+                }
+                _ => 0,
+            };
+        }
+    }
+}
+
 const MAX_OSC_BYTES: usize = 4096;
 /// Clipboard writes (`OSC 52;c;<base64>`) carry whole selections, so they get a larger bound.
 const MAX_OSC52_BYTES: usize = 512 * 1024;
