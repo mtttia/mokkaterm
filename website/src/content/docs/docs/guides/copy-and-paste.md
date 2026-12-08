@@ -16,7 +16,7 @@ sidebar:
 
 ![The paste confirmation dialog](/mokkaterm/shots/paste-dialog.png)
 
-By default every paste opens a dialog with an editable multi-line field. You can turn the dialog off in **Settings → General → Review text before pasting** (`review_paste = false`); see below for what is still reviewed. **Cancel** closes it; **Paste** sends the edited text to the original pane. `Esc` cancels and `Cmd-Enter` (`Ctrl-Enter` on Linux) confirms.
+By default every paste opens a dialog with an editable multi-line field. You can turn the dialog off in **Settings → General → Review text before pasting** (`review_paste = false`); see below for what is still reviewed. To keep the dialog only for text with several lines, turn on **Only review text with several lines** (`review_paste_multiline_only = true`): a single line is pasted straight away, while a line that ends with a line break is still reviewed because it would run as soon as it is pasted. **Cancel** closes it; **Paste** sends the edited text to the original pane. `Esc` cancels and `Cmd-Enter` (`Ctrl-Enter` on Linux) confirms.
 
 Before sending:
 

@@ -89,7 +89,7 @@ jobs:
       - name: Release notes
         run: |
           cat > release-notes.md <<'NOTES'
-          Per macOS con Apple Silicon (M1 o successivi). L'app **non è firmata né notarizzata**; quando esce una versione più recente l'app lo segnala nella barra di stato (il controllo si disattiva da Impostazioni → About).
+          Per macOS con Apple Silicon (M1 o successivi). L'app **non è firmata né notarizzata**; quando esce una versione più recente l'app la scarica, ne verifica la firma e la installa con **Install now** o alla chiusura (si configura da Impostazioni → General).
 
           ## Installazione
           1. Scarica il `.dmg`, aprilo e trascina **MokkaTerm** in **Applicazioni**.

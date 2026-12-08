@@ -1062,6 +1062,17 @@ impl Root {
                 cx,
             ),
             self.flag_row(
+                "flag-review-paste-multiline",
+                t("general.review_paste_multiline.title"),
+                t("general.review_paste_multiline.help"),
+                g.review_paste_multiline_only,
+                g.review_paste,
+                true,
+                |g, v| g.review_paste_multiline_only = v,
+                c,
+                cx,
+            ),
+            self.flag_row(
                 "flag-copy-on-select",
                 t("general.copy_on_select.title"),
                 t("general.copy_on_select.help"),
@@ -1135,6 +1146,26 @@ impl Root {
                 c,
             ))
             .into_any_element();
+        let checks = self.preferences.updates.check;
+        let install_on_quit = div()
+            .id("flag-install-on-quit")
+            .when(!checks, |d| d.opacity(0.5))
+            .when(checks, |d| {
+                d.cursor_pointer()
+                    .hover(move |s| s.bg(rgb(mix(c.bar, c.text, 0.05))))
+                    .on_click(cx.listener(|root, _, window, cx| {
+                        let enabled = !root.preferences.updates.install_on_quit;
+                        root.set_install_on_quit(enabled, window, cx)
+                    }))
+            })
+            .child(setting_row(
+                t("general.install_on_quit.title"),
+                t("general.install_on_quit.help"),
+                switch(self.preferences.updates.install_on_quit, c),
+                true,
+                c,
+            ))
+            .into_any_element();
         div()
             .flex()
             .flex_col()
@@ -1142,7 +1173,11 @@ impl Root {
             .child(group(t("general.group.closing"), closing, c))
             .child(group(t("general.group.clipboard"), clipboard, c))
             .child(group(t("general.group.behavior"), behavior, c))
-            .child(group(t("general.group.updates"), vec![updates], c))
+            .child(group(
+                t("general.group.updates"),
+                vec![updates, install_on_quit],
+                c,
+            ))
     }
 
     fn render_terminal_page(&mut self, c: Chrome, cx: &mut Context<Self>) -> Div {

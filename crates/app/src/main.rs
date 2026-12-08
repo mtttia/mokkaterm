@@ -16,6 +16,7 @@ use mokkaterm_workspace::{Axis, Direction, Layout, PaneId, SessionDescriptor, Se
 use portable_pty::{CommandBuilder, PtySize};
 
 mod bindings;
+mod keyboard;
 mod settings;
 mod updates;
 
@@ -414,18 +415,106 @@ fn drag_native_window() {
 #[cfg(not(target_os = "macos"))]
 fn drag_native_window() {}
 
+/// The system "Reduce motion" accessibility setting.
+#[cfg(target_os = "macos")]
+fn reduce_motion() -> bool {
+    objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
+#[cfg(not(target_os = "macos"))]
+fn reduce_motion() -> bool {
+    false
+}
+
+/// How often the tab bar re-checks which tabs have a running process.
+const ACTIVITY_INTERVAL: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// Mark shown next to the name of a tab whose shell is running a process.
+/// It appears once with a short arrival (the dot grows and a ring spreads and
+/// fades) and then stays still: a perpetual loop would repaint the window at
+/// frame rate for as long as a server or build keeps running.
+fn busy_mark(tab: u64, started: u64, accent: u32, reduce_motion: bool) -> gpui::AnyElement {
+    use gpui::{Animation, AnimationExt, ease_out_quint};
+    const BOX: f32 = 12.;
+    const DOT: f32 = 6.;
+    let duration = std::time::Duration::from_millis(if reduce_motion { 160 } else { 620 });
+    let dot = div()
+        .absolute()
+        .rounded_full()
+        .bg(rgb(accent))
+        .with_animation(
+            ("busy-dot", tab * 1_000_000 + started % 1_000_000),
+            Animation::new(duration).with_easing(ease_out_quint()),
+            move |dot, delta| {
+                // The dot settles in the first part of the arrival.
+                let grow = if reduce_motion {
+                    1.
+                } else {
+                    (delta * 2.2).min(1.)
+                };
+                let size = DOT * (0.3 + 0.7 * grow);
+                let offset = (BOX - size) / 2.;
+                dot.size(px(size))
+                    .left(px(offset))
+                    .top(px(offset))
+                    .opacity(if reduce_motion { delta } else { 1. })
+            },
+        );
+    let mut mark = div().relative().flex_none().size(px(BOX)).child(dot);
+    if !reduce_motion {
+        mark = mark.child(
+            div()
+                .absolute()
+                .rounded_full()
+                .border_1()
+                .border_color(rgb(accent))
+                .with_animation(
+                    ("busy-ring", tab * 1_000_000 + started % 1_000_000),
+                    Animation::new(duration).with_easing(ease_out_quint()),
+                    move |ring, delta| {
+                        let size = DOT + (BOX + 4. - DOT) * delta;
+                        let offset = (BOX - size) / 2.;
+                        ring.size(px(size))
+                            .left(px(offset))
+                            .top(px(offset))
+                            .opacity((1. - delta) * 0.8)
+                    },
+                ),
+        );
+    }
+    mark.into_any_element()
+}
+
 struct PasteRequested(String);
 impl gpui::EventEmitter<PasteRequested> for View {}
 
 struct SessionTerminated;
 impl gpui::EventEmitter<SessionTerminated> for View {}
 impl View {
+    /// The keyboard encoding the program in this pane asked for.
+    fn key_modes(&self) -> keyboard::KeyModes {
+        let mode = *self.terminal.term().mode();
+        let kitty = [
+            (TermMode::DISAMBIGUATE_ESC_CODES, 1),
+            (TermMode::REPORT_EVENT_TYPES, 2),
+            (TermMode::REPORT_ALTERNATE_KEYS, 4),
+            (TermMode::REPORT_ALL_KEYS_AS_ESC, 8),
+            (TermMode::REPORT_ASSOCIATED_TEXT, 16),
+        ]
+        .into_iter()
+        .filter(|(flag, _)| mode.contains(*flag))
+        .fold(0, |bits, (_, bit)| bits | bit);
+        keyboard::KeyModes {
+            application_cursor: mode.contains(TermMode::APP_CURSOR),
+            kitty,
+            modify_other_keys: self.terminal.modify_other_keys(),
+        }
+    }
     fn write(&mut self, b: Vec<u8>) {
         if let Err(e) = self.session.write(b) {
             self.status = Some(format!("Input error: {e}"));
         }
     }
-    fn on_key(&mut self, ev: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let k = &ev.keystroke;
         if self.bindings.lookup(k).is_some() {
             return;
@@ -464,9 +553,10 @@ impl View {
             }
             return;
         }
-        if let Some(bytes) = key_bytes(
-            &ev.keystroke,
-            self.terminal.term().mode().contains(TermMode::APP_CURSOR),
+        if let Some(bytes) = keyboard::encode(
+            &with_capslock(&ev.keystroke, window.capslock().on),
+            ev.is_held,
+            self.key_modes(),
         ) {
             if self.preferences.general.scroll_on_input {
                 self.terminal.scroll_to_bottom();
@@ -774,91 +864,19 @@ impl View {
         }
     }
 }
-fn key_bytes(k: &gpui::Keystroke, application_cursor: bool) -> Option<Vec<u8>> {
-    if k.modifiers.platform {
-        return None;
-    }
-    // Zsh's ZLE and readline use Meta-b/Meta-f for backward/forward-word.
-    // Do not prepend Escape to a complete cursor-key escape sequence.
-    if k.modifiers.alt && !k.modifiers.control && !k.modifiers.shift {
-        match k.key.as_str() {
-            "left" => return Some(b"\x1bb".to_vec()),
-            "right" => return Some(b"\x1bf".to_vec()),
-            _ => {}
-        }
-    }
-    let text = match k.key.as_str() {
-        "enter" => Some("\r".into()),
-        "backspace" => Some("\x7f".into()),
-        "tab" => Some("\t".into()),
-        "escape" => Some("\x1b".into()),
-        "delete" => Some("\x1b[3~".into()),
-        "home" => Some(
-            if application_cursor {
-                "\x1bOH"
-            } else {
-                "\x1b[H"
-            }
-            .into(),
-        ),
-        "end" => Some(
-            if application_cursor {
-                "\x1bOF"
-            } else {
-                "\x1b[F"
-            }
-            .into(),
-        ),
-        "pageup" => Some("\x1b[5~".into()),
-        "pagedown" => Some("\x1b[6~".into()),
-        "up" => Some(
-            if application_cursor {
-                "\x1bOA"
-            } else {
-                "\x1b[A"
-            }
-            .into(),
-        ),
-        "down" => Some(
-            if application_cursor {
-                "\x1bOB"
-            } else {
-                "\x1b[B"
-            }
-            .into(),
-        ),
-        "right" => Some(
-            if application_cursor {
-                "\x1bOC"
-            } else {
-                "\x1b[C"
-            }
-            .into(),
-        ),
-        "left" => Some(
-            if application_cursor {
-                "\x1bOD"
-            } else {
-                "\x1b[D"
-            }
-            .into(),
-        ),
-        _ if k.modifiers.control && k.key.len() == 1 => k.key.as_bytes().first().and_then(|b| {
-            b.is_ascii_alphabetic()
-                .then(|| String::from(char::from(b.to_ascii_lowercase() - b'a' + 1)))
-        }),
-        _ => k
+/// The keystroke as typed with Caps Lock taken into account. GPUI builds
+/// `key_char` from Shift and Option only, so with Caps Lock on letters would
+/// still arrive in lower case. As on macOS, Caps Lock upper-cases letters
+/// (with or without Shift) and leaves digits and symbols alone.
+fn with_capslock(k: &gpui::Keystroke, capslock: bool) -> gpui::Keystroke {
+    let mut k = k.clone();
+    if capslock && !k.modifiers.control && !k.modifiers.platform {
+        k.key_char = k
             .key_char
-            .clone()
-            .or_else(|| (k.key.len() == 1).then(|| k.key.clone())),
-    }?;
-    let mut bytes = text.into_bytes();
-    if k.modifiers.alt {
-        bytes.insert(0, 27);
+            .map(|text| text.chars().flat_map(char::to_uppercase).collect());
     }
-    Some(bytes)
+    k
 }
-
 /// The PTY is untrusted; clipboard input is explicit and control escapes are removed.
 fn paste_bytes(text: &str, bracketed: bool) -> Option<Vec<u8>> {
     if text.len() > 65_536 || (!bracketed && text.contains(['\n', '\r'])) {
@@ -1811,6 +1829,10 @@ struct Root {
     save_generation: std::sync::Arc<std::sync::atomic::AtomicU64>,
     save_lock: std::sync::Arc<std::sync::Mutex<()>>,
     updates: updates::UpdateState,
+    /// Tabs with a running process, mapped to the check that first saw it,
+    /// so the arrival of the mark replays each time a process starts.
+    busy_tabs: std::collections::HashMap<u64, u64>,
+    activity_checks: u64,
 }
 fn active_index_after_removing_tab(
     active: usize,
@@ -1826,6 +1848,60 @@ fn active_index_after_removing_tab(
     }
 }
 impl Root {
+    /// Poll, off the UI thread, which tabs have a process running in any pane.
+    fn start_activity_watch(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |root, cx| {
+            loop {
+                cx.background_executor().timer(ACTIVITY_INTERVAL).await;
+                let Ok(tabs) = root.update(cx, |root, cx| {
+                    root.tabs
+                        .iter()
+                        .map(|tab| {
+                            let shells: Vec<_> = tab
+                                .panes
+                                .values()
+                                .map(|view| view.read(cx).session.process_id())
+                                .collect();
+                            (tab.id, shells)
+                        })
+                        .collect::<Vec<_>>()
+                }) else {
+                    return;
+                };
+                let (ids, shells): (Vec<u64>, Vec<_>) = tabs.into_iter().unzip();
+                let activity = cx
+                    .background_executor()
+                    .spawn(async move { mokkaterm_pty::activity::tabs_activity(&shells) })
+                    .await;
+                if root
+                    .update(cx, |root, cx| root.apply_activity(&ids, &activity, cx))
+                    .is_err()
+                {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+    fn apply_activity(
+        &mut self,
+        ids: &[u64],
+        activity: &[mokkaterm_pty::activity::Activity],
+        cx: &mut Context<Self>,
+    ) {
+        self.activity_checks += 1;
+        let check = self.activity_checks;
+        let busy: std::collections::HashMap<u64, u64> = ids
+            .iter()
+            .zip(activity)
+            .filter(|(_, activity)| **activity == mokkaterm_pty::activity::Activity::Busy)
+            .map(|(id, _)| (*id, self.busy_tabs.get(id).copied().unwrap_or(check)))
+            .collect();
+        if busy != self.busy_tabs {
+            self.busy_tabs = busy;
+            cx.notify();
+        }
+    }
     fn observe_pane(view: &Entity<View>, pane: PaneId, window: &Window, cx: &mut Context<Self>) {
         cx.subscribe_in(
             view,
@@ -1839,7 +1915,7 @@ impl Root {
                         .chars()
                         .filter(|c| !c.is_control() || matches!(*c, '\t' | '\n'))
                         .collect();
-                    if !root.preferences.general.review_paste {
+                    if !root.preferences.general.reviews_paste(&text) {
                         let bracketed = source
                             .read(cx)
                             .terminal
@@ -2764,10 +2840,11 @@ impl Root {
                     && !event.keystroke.modifiers.platform
                     && !event.keystroke.modifiers.alt =>
                 {
-                    let text = event.keystroke.key_char.as_deref().or_else(|| {
-                        (event.keystroke.key.chars().count() == 1)
-                            .then_some(event.keystroke.key.as_str())
-                    });
+                    let typed = with_capslock(&event.keystroke, window.capslock().on);
+                    let text = typed
+                        .key_char
+                        .as_deref()
+                        .or_else(|| (typed.key.chars().count() == 1).then_some(typed.key.as_str()));
                     if let Some(text) = text
                         && !text.chars().any(char::is_control)
                         && name.len() + text.len() <= 128
@@ -2804,10 +2881,11 @@ impl Root {
                     && !event.keystroke.modifiers.platform
                     && !event.keystroke.modifiers.alt =>
                 {
-                    let text = event.keystroke.key_char.as_deref().or_else(|| {
-                        (event.keystroke.key.chars().count() == 1)
-                            .then_some(event.keystroke.key.as_str())
-                    });
+                    let typed = with_capslock(&event.keystroke, window.capslock().on);
+                    let text = typed
+                        .key_char
+                        .as_deref()
+                        .or_else(|| (typed.key.chars().count() == 1).then_some(typed.key.as_str()));
                     if let Some(text) = text
                         && !text.chars().any(char::is_control)
                         && name.len() + text.len() <= 128
@@ -2979,8 +3057,10 @@ impl Render for Root {
             .min_w_0()
             .overflow_x_scroll()
             .track_scroll(&self.tab_scroll);
+        let reduce_motion = !self.busy_tabs.is_empty() && reduce_motion();
         for (index, tab) in self.tabs.iter().enumerate() {
             let selected_tab = !self.settings && index == self.active;
+            let busy = self.busy_tabs.get(&tab.id).copied();
             tabs = tabs.child(
                 div()
                     .flex()
@@ -2999,10 +3079,21 @@ impl Render for Root {
                                     .px_3()
                                     .cursor_pointer()
                                     .max_w(px(180.))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(5.))
                                     .overflow_hidden()
                                     .whitespace_nowrap()
                                     .text_size(px(12.))
                                     .text_color(rgb(if selected_tab { text } else { muted }))
+                                    .when_some(busy, |label, started| {
+                                        label.child(busy_mark(
+                                            tab.id,
+                                            started,
+                                            accent,
+                                            reduce_motion,
+                                        ))
+                                    })
                                     .child(if index == self.active {
                                         self.rename_tab.clone().unwrap_or_else(|| tab.name.clone())
                                     } else {
@@ -3356,7 +3447,8 @@ impl Render for Root {
                 .items_center()
                 .bg(rgb(bar))
                 .child(status.flex_1().min_w_0())
-                .when_some(self.updates.available.clone(), |bar, (version, url)| {
+                .when_some(self.updates.available.clone(), |bar, (version, _)| {
+                    let ready = self.updates.ready().is_some();
                     bar.child(
                         div()
                             .id("update-available")
@@ -3368,8 +3460,17 @@ impl Render for Root {
                             .cursor_pointer()
                             .text_size(px(11.))
                             .text_color(rgb(accent))
-                            .child(tr("status.update", &[("version", &version)]))
-                            .on_click(cx.listener(move |_, _, _, cx| cx.open_url(&url))),
+                            .child(tr(
+                                if ready {
+                                    "status.update_ready"
+                                } else {
+                                    "status.update"
+                                },
+                                &[("version", &version)],
+                            ))
+                            .on_click(cx.listener(|root, _, window, cx| {
+                                root.open_update_notice(window, cx)
+                            })),
                     )
                 })
                 .child(
@@ -3631,8 +3732,16 @@ fn main() -> anyhow::Result<()> {
                             save_generation: Default::default(),
                             save_lock: Default::default(),
                             updates: updates::UpdateState::new(),
+                            busy_tabs: Default::default(),
+                            activity_checks: 0,
                         };
                         root.start_update_checks(cx);
+                        cx.on_app_quit(|root: &mut Root, _| {
+                            root.install_update_on_quit();
+                            async {}
+                        })
+                        .detach();
+                        root.start_activity_watch(cx);
                         root.focus_active(window, cx);
                         let this = cx.weak_entity();
                         window.on_window_should_close(cx, move |window, cx| {
@@ -3665,6 +3774,17 @@ fn main() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Legacy encoding (no keyboard protocol requested).
+    fn key_bytes(k: &gpui::Keystroke, application_cursor: bool) -> Option<Vec<u8>> {
+        keyboard::encode(
+            k,
+            false,
+            keyboard::KeyModes {
+                application_cursor,
+                ..Default::default()
+            },
+        )
+    }
 
     /// Shortcut for a key press with the default bindings of the current platform.
     fn global_shortcut(k: &gpui::Keystroke) -> Option<GlobalShortcut> {
@@ -4104,6 +4224,52 @@ mod tests {
             }
         }
         Ok(())
+    }
+
+    #[test]
+    fn capslock_upper_cases_letters_only() {
+        let typed = |key: &str, ch: &str, shift: bool, control: bool| {
+            let mut k = gpui::Keystroke {
+                key: key.into(),
+                key_char: (!control).then(|| ch.into()),
+                ..Default::default()
+            };
+            k.modifiers.shift = shift;
+            k.modifiers.control = control;
+            k
+        };
+        let bytes = |k: &gpui::Keystroke, caps| key_bytes(&with_capslock(k, caps), false);
+        assert_eq!(
+            bytes(&typed("a", "a", false, false), true),
+            Some(b"A".to_vec())
+        );
+        assert_eq!(
+            bytes(&typed("a", "a", false, false), false),
+            Some(b"a".to_vec())
+        );
+        // Shift with Caps Lock still gives upper case on macOS.
+        assert_eq!(
+            bytes(&typed("a", "A", true, false), true),
+            Some(b"A".to_vec())
+        );
+        assert_eq!(
+            bytes(&typed("è", "è", false, false), true),
+            Some("È".as_bytes().to_vec())
+        );
+        assert_eq!(
+            bytes(&typed("1", "1", false, false), true),
+            Some(b"1".to_vec())
+        );
+        assert_eq!(
+            bytes(&typed(";", ";", false, false), true),
+            Some(b";".to_vec())
+        );
+        // Control chords are unchanged: Ctrl-C is still ETX.
+        assert_eq!(bytes(&typed("c", "", false, true), true), Some(vec![3]));
+        // Keys without text keep their escape sequences.
+        let mut up = typed("up", "", false, false);
+        up.key_char = None;
+        assert_eq!(bytes(&up, true), Some(b"\x1b[A".to_vec()));
     }
 
     #[test]

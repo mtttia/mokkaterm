@@ -641,7 +641,7 @@ fn termination_notification_is_not_sent_while_shell_is_waiting() -> anyhow::Resu
 #[test]
 fn tab_activity_distinguishes_idle_foreground_and_background_jobs() -> anyhow::Result<()> {
     use mokkaterm_pty::{
-        activity::{Activity, tab_activity},
+        activity::{Activity, tab_activity, tabs_activity},
         threaded::{Output, Session},
     };
     if !std::path::Path::new("/bin/zsh").exists() {
@@ -688,6 +688,13 @@ fn tab_activity_distinguishes_idle_foreground_and_background_jobs() -> anyhow::R
     let direct = Session::spawn(direct_command, PtySize::default())?;
     loop {
         if tab_activity(&[pid, direct.process_id()]) == Activity::Busy {
+            // One snapshot, one result per tab: only the tab holding `sleep` is busy.
+            let per_tab = tabs_activity(&[vec![pid], vec![direct.process_id()], vec![None]]);
+            assert_eq!(
+                per_tab,
+                [Activity::Idle, Activity::Busy, Activity::Unknown],
+                "per-tab activity"
+            );
             break;
         }
         anyhow::ensure!(

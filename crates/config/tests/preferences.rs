@@ -266,6 +266,9 @@ fn update_checks_are_on_by_default_and_only_saved_when_changed() -> anyhow::Resu
             .check
     );
     assert!(Preferences::parse("[updates]\nchannel = 'beta'\n").is_err());
+    assert!(Preferences::default().updates.install_on_quit);
+    let manual = Preferences::parse("[updates]\ninstall_on_quit = false\n")?;
+    assert!(manual.updates.check && !manual.updates.install_on_quit);
     Ok(())
 }
 
@@ -275,6 +278,7 @@ fn general_flags_default_round_trip_and_stay_out_of_default_files() -> anyhow::R
     let defaults = Preferences::default();
     assert_eq!(defaults.general, General::default());
     assert!(defaults.general.review_paste);
+    assert!(!defaults.general.review_paste_multiline_only);
     assert!(defaults.general.confirm_close_running);
     assert!(!defaults.general.confirm_close_always);
     let dir = tempfile::tempdir()?;
@@ -293,6 +297,36 @@ fn general_flags_default_round_trip_and_stay_out_of_default_files() -> anyhow::R
     prefs.save(&path)?;
     assert_eq!(Preferences::load(&path)?, prefs);
     assert!(Preferences::parse("[general]\nunknown = true").is_err());
+    Ok(())
+}
+
+#[test]
+fn paste_review_can_be_limited_to_multiline_text() -> anyhow::Result<()> {
+    use mokkaterm_config::General;
+    let always = General::default();
+    assert!(always.reviews_paste("ls -la"));
+    assert!(always.reviews_paste("a\nb"));
+    let multiline = General {
+        review_paste_multiline_only: true,
+        ..General::default()
+    };
+    assert!(!multiline.reviews_paste("ls -la"));
+    assert!(multiline.reviews_paste("a\nb"));
+    assert!(
+        multiline.reviews_paste("rm -rf build\n"),
+        "a trailing break runs the line"
+    );
+    let off = General {
+        review_paste: false,
+        review_paste_multiline_only: true,
+        ..General::default()
+    };
+    assert!(
+        !off.reviews_paste("a\nb"),
+        "the nested option needs review on"
+    );
+    let prefs = Preferences::parse("[general]\nreview_paste_multiline_only = true\n")?;
+    assert!(prefs.general.review_paste && prefs.general.review_paste_multiline_only);
     Ok(())
 }
 

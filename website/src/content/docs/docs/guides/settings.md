@@ -30,6 +30,7 @@ What MokkaTerm asks, pastes and reacts to. Every flag is a switch and the whole 
 | Setting | Default | Effect |
 | --- | --- | --- |
 | Review text before pasting | on | Shows the [paste window](../copy-and-paste/#paste-confirmation) before text reaches the shell. |
+| Only review text with several lines | off | A single line is pasted straight away; text with a line break, even a trailing one, is still reviewed. Needs the option above. |
 | Copy text when you select it | off | The selection goes to the clipboard when you release the mouse. |
 | Let programs write to the clipboard | on | Allows OSC 52 writes from programs such as Claude Code or tmux. Programs can never read the clipboard. |
 
@@ -41,7 +42,7 @@ What MokkaTerm asks, pastes and reacts to. Every flag is a switch and the whole 
 | Ask for attention on the bell | on | Bounces the Dock icon when a program rings the terminal bell. |
 | Open new tabs next to the current one | off | Otherwise a new tab goes to the end of the tab bar. |
 
-**Updates:** *Check for updates automatically*, on by default. See [Updates and privacy](../../reference/updates/).
+**Updates:** *Check for updates automatically*, on by default, and *Install downloaded updates when you quit*, on by default. See [Updates and privacy](../../reference/updates/).
 
 ## Appearance
 
@@ -70,4 +71,4 @@ Search, click a shortcut and press the new keys. Conflicts are refused with the 
 
 ![The About page with the version, update check and configuration file](/mokkaterm/shots/settings-about.png)
 
-The running version with **Check now**, the path of the configuration file with **Show in Finder**, and the result of the last update check.
+The running version with **Check now**, the path of the configuration file with **Show in Finder**, and the state of the update: available, downloading, ready (with **Install now**) or failed (with **Retry download**).

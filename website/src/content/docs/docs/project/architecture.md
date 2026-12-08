@@ -51,7 +51,7 @@ crates/
   config/                   TOML preferences, validation and saving
   workspace/                Workspace and layout model and operations
   i18n/                     Interface strings (English) and the t / tr functions
-  update/                   Update check: signed manifest, versions, public key
+  update/                   Updates: signed manifest, versions, public key, download and install
 docs/                       Project specification and screenshots
 website/                    This site (Astro + Starlight)
 ```
