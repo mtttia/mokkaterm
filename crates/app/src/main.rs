@@ -414,6 +414,75 @@ fn drag_native_window() {
 #[cfg(not(target_os = "macos"))]
 fn drag_native_window() {}
 
+/// The system "Reduce motion" accessibility setting.
+#[cfg(target_os = "macos")]
+fn reduce_motion() -> bool {
+    objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
+#[cfg(not(target_os = "macos"))]
+fn reduce_motion() -> bool {
+    false
+}
+
+/// How often the tab bar re-checks which tabs have a running process.
+const ACTIVITY_INTERVAL: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// Mark shown next to the name of a tab whose shell is running a process.
+/// It appears once with a short arrival (the dot grows and a ring spreads and
+/// fades) and then stays still: a perpetual loop would repaint the window at
+/// frame rate for as long as a server or build keeps running.
+fn busy_mark(tab: u64, started: u64, accent: u32, reduce_motion: bool) -> gpui::AnyElement {
+    use gpui::{Animation, AnimationExt, ease_out_quint};
+    const BOX: f32 = 12.;
+    const DOT: f32 = 6.;
+    let duration = std::time::Duration::from_millis(if reduce_motion { 160 } else { 620 });
+    let dot = div()
+        .absolute()
+        .rounded_full()
+        .bg(rgb(accent))
+        .with_animation(
+            ("busy-dot", tab * 1_000_000 + started % 1_000_000),
+            Animation::new(duration).with_easing(ease_out_quint()),
+            move |dot, delta| {
+                // The dot settles in the first part of the arrival.
+                let grow = if reduce_motion {
+                    1.
+                } else {
+                    (delta * 2.2).min(1.)
+                };
+                let size = DOT * (0.3 + 0.7 * grow);
+                let offset = (BOX - size) / 2.;
+                dot.size(px(size))
+                    .left(px(offset))
+                    .top(px(offset))
+                    .opacity(if reduce_motion { delta } else { 1. })
+            },
+        );
+    let mut mark = div().relative().flex_none().size(px(BOX)).child(dot);
+    if !reduce_motion {
+        mark = mark.child(
+            div()
+                .absolute()
+                .rounded_full()
+                .border_1()
+                .border_color(rgb(accent))
+                .with_animation(
+                    ("busy-ring", tab * 1_000_000 + started % 1_000_000),
+                    Animation::new(duration).with_easing(ease_out_quint()),
+                    move |ring, delta| {
+                        let size = DOT + (BOX + 4. - DOT) * delta;
+                        let offset = (BOX - size) / 2.;
+                        ring.size(px(size))
+                            .left(px(offset))
+                            .top(px(offset))
+                            .opacity((1. - delta) * 0.8)
+                    },
+                ),
+        );
+    }
+    mark.into_any_element()
+}
+
 struct PasteRequested(String);
 impl gpui::EventEmitter<PasteRequested> for View {}
 
@@ -1811,6 +1880,10 @@ struct Root {
     save_generation: std::sync::Arc<std::sync::atomic::AtomicU64>,
     save_lock: std::sync::Arc<std::sync::Mutex<()>>,
     updates: updates::UpdateState,
+    /// Tabs with a running process, mapped to the check that first saw it,
+    /// so the arrival of the mark replays each time a process starts.
+    busy_tabs: std::collections::HashMap<u64, u64>,
+    activity_checks: u64,
 }
 fn active_index_after_removing_tab(
     active: usize,
@@ -1826,6 +1899,60 @@ fn active_index_after_removing_tab(
     }
 }
 impl Root {
+    /// Poll, off the UI thread, which tabs have a process running in any pane.
+    fn start_activity_watch(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |root, cx| {
+            loop {
+                cx.background_executor().timer(ACTIVITY_INTERVAL).await;
+                let Ok(tabs) = root.update(cx, |root, cx| {
+                    root.tabs
+                        .iter()
+                        .map(|tab| {
+                            let shells: Vec<_> = tab
+                                .panes
+                                .values()
+                                .map(|view| view.read(cx).session.process_id())
+                                .collect();
+                            (tab.id, shells)
+                        })
+                        .collect::<Vec<_>>()
+                }) else {
+                    return;
+                };
+                let (ids, shells): (Vec<u64>, Vec<_>) = tabs.into_iter().unzip();
+                let activity = cx
+                    .background_executor()
+                    .spawn(async move { mokkaterm_pty::activity::tabs_activity(&shells) })
+                    .await;
+                if root
+                    .update(cx, |root, cx| root.apply_activity(&ids, &activity, cx))
+                    .is_err()
+                {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+    fn apply_activity(
+        &mut self,
+        ids: &[u64],
+        activity: &[mokkaterm_pty::activity::Activity],
+        cx: &mut Context<Self>,
+    ) {
+        self.activity_checks += 1;
+        let check = self.activity_checks;
+        let busy: std::collections::HashMap<u64, u64> = ids
+            .iter()
+            .zip(activity)
+            .filter(|(_, activity)| **activity == mokkaterm_pty::activity::Activity::Busy)
+            .map(|(id, _)| (*id, self.busy_tabs.get(id).copied().unwrap_or(check)))
+            .collect();
+        if busy != self.busy_tabs {
+            self.busy_tabs = busy;
+            cx.notify();
+        }
+    }
     fn observe_pane(view: &Entity<View>, pane: PaneId, window: &Window, cx: &mut Context<Self>) {
         cx.subscribe_in(
             view,
@@ -1839,7 +1966,7 @@ impl Root {
                         .chars()
                         .filter(|c| !c.is_control() || matches!(*c, '\t' | '\n'))
                         .collect();
-                    if !root.preferences.general.review_paste {
+                    if !root.preferences.general.reviews_paste(&text) {
                         let bracketed = source
                             .read(cx)
                             .terminal
@@ -2979,8 +3106,10 @@ impl Render for Root {
             .min_w_0()
             .overflow_x_scroll()
             .track_scroll(&self.tab_scroll);
+        let reduce_motion = !self.busy_tabs.is_empty() && reduce_motion();
         for (index, tab) in self.tabs.iter().enumerate() {
             let selected_tab = !self.settings && index == self.active;
+            let busy = self.busy_tabs.get(&tab.id).copied();
             tabs = tabs.child(
                 div()
                     .flex()
@@ -2999,10 +3128,21 @@ impl Render for Root {
                                     .px_3()
                                     .cursor_pointer()
                                     .max_w(px(180.))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(5.))
                                     .overflow_hidden()
                                     .whitespace_nowrap()
                                     .text_size(px(12.))
                                     .text_color(rgb(if selected_tab { text } else { muted }))
+                                    .when_some(busy, |label, started| {
+                                        label.child(busy_mark(
+                                            tab.id,
+                                            started,
+                                            accent,
+                                            reduce_motion,
+                                        ))
+                                    })
                                     .child(if index == self.active {
                                         self.rename_tab.clone().unwrap_or_else(|| tab.name.clone())
                                     } else {
@@ -3356,7 +3496,8 @@ impl Render for Root {
                 .items_center()
                 .bg(rgb(bar))
                 .child(status.flex_1().min_w_0())
-                .when_some(self.updates.available.clone(), |bar, (version, url)| {
+                .when_some(self.updates.available.clone(), |bar, (version, _)| {
+                    let ready = self.updates.ready().is_some();
                     bar.child(
                         div()
                             .id("update-available")
@@ -3368,8 +3509,17 @@ impl Render for Root {
                             .cursor_pointer()
                             .text_size(px(11.))
                             .text_color(rgb(accent))
-                            .child(tr("status.update", &[("version", &version)]))
-                            .on_click(cx.listener(move |_, _, _, cx| cx.open_url(&url))),
+                            .child(tr(
+                                if ready {
+                                    "status.update_ready"
+                                } else {
+                                    "status.update"
+                                },
+                                &[("version", &version)],
+                            ))
+                            .on_click(cx.listener(|root, _, window, cx| {
+                                root.open_update_notice(window, cx)
+                            })),
                     )
                 })
                 .child(
@@ -3631,8 +3781,16 @@ fn main() -> anyhow::Result<()> {
                             save_generation: Default::default(),
                             save_lock: Default::default(),
                             updates: updates::UpdateState::new(),
+                            busy_tabs: Default::default(),
+                            activity_checks: 0,
                         };
                         root.start_update_checks(cx);
+                        cx.on_app_quit(|root: &mut Root, _| {
+                            root.install_update_on_quit();
+                            async {}
+                        })
+                        .detach();
+                        root.start_activity_watch(cx);
                         root.focus_active(window, cx);
                         let this = cx.weak_entity();
                         window.on_window_should_close(cx, move |window, cx| {

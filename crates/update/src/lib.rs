@@ -6,6 +6,8 @@
 //! manifest. Nothing but the two static files is requested: no identifier, no
 //! telemetry. Failures are reported to the caller and never retried here.
 
+pub mod install;
+
 use std::{collections::BTreeMap, fmt, time::Duration};
 
 use anyhow::{Context, Result, bail, ensure};

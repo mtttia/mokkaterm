@@ -28,9 +28,10 @@ background_opacity = 0.92  # 0.50 to 1.00
 [terminal]
 scrollback = 10000         # 0 to 10000 lines
 
-# Update check; the default (true) is not written to the file.
+# Updates; the defaults (true) are not written to the file.
 # [updates]
 # check = false
+# install_on_quit = false   # install a downloaded update when quitting
 ```
 
 ## General behaviour
@@ -40,6 +41,7 @@ The **General** page of Settings edits the `[general]` section. It is only writt
 ```toml
 [general]
 review_paste = true            # show the paste review window before text reaches the shell
+review_paste_multiline_only = false  # review only text with a line break (needs review_paste)
 confirm_close_running = true   # ask before closing a terminal that is running a process
 confirm_close_always = false   # also ask when the shell is idle (needs confirm_close_running)
 confirm_quit_running = true    # ask before quitting while a process is running

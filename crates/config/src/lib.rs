@@ -52,6 +52,9 @@ pub struct General {
     /// text that is unsafe to send as typed (several lines without bracketed
     /// paste, or longer than the limit) is still reviewed.
     pub review_paste: bool,
+    /// Only review text that contains a line break: a single line is pasted
+    /// directly. Only applies while `review_paste` is on.
+    pub review_paste_multiline_only: bool,
     /// Ask before closing a terminal that is running a process.
     pub confirm_close_running: bool,
     /// Ask before closing any terminal, even an idle one. Only applies while
@@ -74,6 +77,7 @@ impl Default for General {
     fn default() -> Self {
         Self {
             review_paste: true,
+            review_paste_multiline_only: false,
             confirm_close_running: true,
             confirm_close_always: false,
             confirm_quit_running: true,
@@ -94,6 +98,12 @@ impl General {
     pub fn confirms_close(&self, running: Option<bool>) -> bool {
         self.confirm_close_running && (self.confirm_close_always || running != Some(false))
     }
+    /// Whether `text` (already normalised to `\n` line breaks) opens the
+    /// paste review window. A trailing line break counts: it would run the
+    /// line as soon as it is pasted.
+    pub fn reviews_paste(&self, text: &str) -> bool {
+        self.review_paste && (!self.review_paste_multiline_only || text.contains('\n'))
+    }
     /// Whether quitting needs a confirmation, given whether any terminal is
     /// running a process (`None` when that could not be determined).
     pub fn confirms_quit(&self, running: Option<bool>) -> bool {
@@ -106,10 +116,16 @@ impl General {
 pub struct Updates {
     /// Look for a newer release at startup and once a day.
     pub check: bool,
+    /// Install a downloaded update when the app quits, so the next launch
+    /// opens the new version. Only applies while `check` is on.
+    pub install_on_quit: bool,
 }
 impl Default for Updates {
     fn default() -> Self {
-        Self { check: true }
+        Self {
+            check: true,
+            install_on_quit: true,
+        }
     }
 }
 impl Updates {
