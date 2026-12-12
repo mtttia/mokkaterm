@@ -104,3 +104,81 @@ pub(crate) enum StatusAction {
     Mode(CommandMode),
     Key(&'static str),
 }
+
+/// A control shown in the status bar: key, label and what a click does.
+pub(crate) type StatusControl<'a> = (&'a str, &'a str, Option<StatusAction>);
+
+/// The status-bar hints of a command mode; `labels` are the shortcuts that enter the modes.
+pub(crate) fn mode_controls(mode: CommandMode, labels: &[String; 3]) -> Vec<StatusControl<'_>> {
+    use StatusAction::{Key, Mode};
+    match mode {
+        CommandMode::Normal => vec![
+            (
+                labels[0].as_str(),
+                t("status.tab"),
+                Some(Mode(CommandMode::Tab)),
+            ),
+            (
+                labels[1].as_str(),
+                t("status.panes"),
+                Some(Mode(CommandMode::Pane)),
+            ),
+            (
+                labels[2].as_str(),
+                t("status.resize"),
+                Some(Mode(CommandMode::Resize)),
+            ),
+        ],
+        CommandMode::Tab => vec![
+            ("", t("status.mode.tab"), None),
+            ("n", t("status.new"), Some(Key("n"))),
+            ("", t("status.switch"), None),
+            ("←", "", Some(Key("left"))),
+            ("→", "", Some(Key("right"))),
+            ("", t("status.move_tab"), None),
+            ("h←", "", Some(Key("h"))),
+            ("l→", "", Some(Key("l"))),
+            ("", t("status.tab_to_pane"), None),
+            ("j←", "", Some(Key("j"))),
+            ("k→", "", Some(Key("k"))),
+            ("x", t("status.close"), Some(Key("x"))),
+            ("r", t("status.rename"), Some(Key("r"))),
+            ("Esc / Enter", t("status.exit"), Some(Key("escape"))),
+        ],
+        CommandMode::Pane => vec![
+            ("", t("status.mode.pane"), None),
+            ("n", t("status.new"), Some(Key("n"))),
+            ("", t("status.move"), None),
+            ("←", "", Some(Key("left"))),
+            ("↑", "", Some(Key("up"))),
+            ("↓", "", Some(Key("down"))),
+            ("→", "", Some(Key("right"))),
+            ("", t("status.focus"), None),
+            ("h←", "", Some(Key("h"))),
+            ("j↓", "", Some(Key("j"))),
+            ("k↑", "", Some(Key("k"))),
+            ("l→", "", Some(Key("l"))),
+            ("x", t("status.close"), Some(Key("x"))),
+            ("c", t("status.rename"), Some(Key("c"))),
+            ("t", t("status.to_tab"), Some(Key("t"))),
+            ("Esc / Enter", t("status.exit"), Some(Key("escape"))),
+        ],
+        CommandMode::Resize => vec![
+            ("", t("status.mode.resize"), None),
+            ("", t("status.grow"), None),
+            ("←", "", Some(Key("left"))),
+            ("↑", "", Some(Key("up"))),
+            ("↓", "", Some(Key("down"))),
+            ("→", "", Some(Key("right"))),
+            ("", t("status.shrink"), None),
+            ("h←", "", Some(Key("h"))),
+            ("j↓", "", Some(Key("j"))),
+            ("k↑", "", Some(Key("k"))),
+            ("l→", "", Some(Key("l"))),
+            ("", t("status.font"), None),
+            ("+", "", Some(Key("+"))),
+            ("-", "", Some(Key("-"))),
+            ("Esc / Enter", t("status.exit"), Some(Key("escape"))),
+        ],
+    }
+}
