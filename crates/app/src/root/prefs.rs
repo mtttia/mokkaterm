@@ -13,7 +13,12 @@ impl Root {
         self.focus_active(window, cx);
         cx.notify();
     }
-    pub(crate) fn change_font_size(&mut self, delta: f32, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn change_font_size(
+        &mut self,
+        delta: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let size = stepped_font_size(self.preferences.appearance.font_size, delta);
         if (size - self.preferences.appearance.font_size).abs() < f32::EPSILON {
             return;
@@ -26,7 +31,12 @@ impl Root {
         }
         self.save_preferences(window, cx);
     }
-    pub(crate) fn set_opacity(&mut self, opacity: f32, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn set_opacity(
+        &mut self,
+        opacity: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let opacity = (opacity.clamp(0.5, 1.0) * 100.).round() / 100.;
         if (self.preferences.appearance.background_opacity - opacity).abs() < 0.0001 {
             return;

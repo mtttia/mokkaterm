@@ -3,10 +3,10 @@
 use crate::*;
 
 mod input;
-mod paint;
-mod theme;
 mod modal;
+mod paint;
 mod shortcuts;
+mod theme;
 
 /// Legacy encoding (no keyboard protocol requested).
 fn key_bytes(k: &gpui::Keystroke, application_cursor: bool) -> Option<Vec<u8>> {

@@ -1,6 +1,5 @@
 use crate::*;
 
-
 pub(crate) const PADDING: f32 = 18.;
 pub(crate) const TAB_BAR_HEIGHT: f32 = 32.;
 

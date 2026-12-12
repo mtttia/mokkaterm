@@ -52,5 +52,4 @@ impl Root {
             cx.notify();
         }
     }
-
 }

@@ -54,7 +54,12 @@ impl View {
             self.status = Some(format!("Input error: {e}"));
         }
     }
-    pub(crate) fn on_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn on_key(
+        &mut self,
+        ev: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let k = &ev.keystroke;
         if self.bindings.lookup(k).is_some() {
             return;
@@ -120,7 +125,12 @@ impl View {
             Column(col.min(self.cols - 1)),
         )
     }
-    pub(crate) fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn mouse_down(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.focus.focus(window);
         let point = self.point_for_mouse(event.position);
         let mode = *self.terminal.term().mode();
@@ -143,7 +153,12 @@ impl View {
         }
         cx.notify();
     }
-    pub(crate) fn mouse_move(&mut self, event: &MouseMoveEvent, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn mouse_move(
+        &mut self,
+        event: &MouseMoveEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let mode = *self.terminal.term().mode();
         if self.selecting {
             self.selection_position = Some(event.position);
@@ -198,7 +213,12 @@ impl View {
             self.write(bytes);
         }
     }
-    pub(crate) fn mouse_up(&mut self, event: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn mouse_up(
+        &mut self,
+        event: &MouseUpEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let mode = *self.terminal.term().mode();
         if !self.selecting
             && mode.intersects(TermMode::MOUSE_MODE)
@@ -222,7 +242,12 @@ impl View {
         self.auto_scroll = 0;
         self.selection_position = None;
     }
-    pub(crate) fn scroll(&mut self, event: &ScrollWheelEvent, _: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn scroll(
+        &mut self,
+        event: &ScrollWheelEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let mode = *self.terminal.term().mode();
         let route = wheel_route(mode, event.modifiers.shift || self.selecting);
         let delta = match event.delta {

@@ -1,7 +1,12 @@
 use crate::*;
 
 impl Root {
-    pub(crate) fn status_action(&mut self, action: StatusAction, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn status_action(
+        &mut self,
+        action: StatusAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match action {
             StatusAction::Mode(mode) => self.enter_mode(mode, window, cx),
             StatusAction::Key(key) => self.on_key(
@@ -17,7 +22,12 @@ impl Root {
             ),
         }
     }
-    pub(crate) fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn on_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.paste_dialog.is_some() {
             return;
         }

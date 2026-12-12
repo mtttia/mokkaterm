@@ -4,7 +4,12 @@ use crate::*;
 /// It appears once with a short arrival (the dot grows and a ring spreads and
 /// fades) and then stays still: a perpetual loop would repaint the window at
 /// frame rate for as long as a server or build keeps running.
-pub(crate) fn busy_mark(tab: u64, started: u64, accent: u32, reduce_motion: bool) -> gpui::AnyElement {
+pub(crate) fn busy_mark(
+    tab: u64,
+    started: u64,
+    accent: u32,
+    reduce_motion: bool,
+) -> gpui::AnyElement {
     use gpui::{Animation, AnimationExt, ease_out_quint};
     const BOX: f32 = 12.;
     const DOT: f32 = 6.;

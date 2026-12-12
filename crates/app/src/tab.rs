@@ -96,7 +96,11 @@ impl Tab {
             pane_numbers: [(pane, 1)].into(),
         }
     }
-    pub(crate) fn placements(&self, window: &Window, header_height: f32) -> Vec<(PaneId, PaneBounds)> {
+    pub(crate) fn placements(
+        &self,
+        window: &Window,
+        header_height: f32,
+    ) -> Vec<(PaneId, PaneBounds)> {
         let size = window.viewport_size();
         if self.maximized {
             return vec![(
@@ -111,7 +115,11 @@ impl Tab {
         }
         self.tiled_placements(window, header_height)
     }
-    pub(crate) fn tiled_placements(&self, window: &Window, header_height: f32) -> Vec<(PaneId, PaneBounds)> {
+    pub(crate) fn tiled_placements(
+        &self,
+        window: &Window,
+        header_height: f32,
+    ) -> Vec<(PaneId, PaneBounds)> {
         let size = window.viewport_size();
         let width = f32::from(size.width).clamp(1., u16::MAX as f32) as u16;
         let height = (f32::from(size.height) - header_height - STATUS_BAR_HEIGHT)

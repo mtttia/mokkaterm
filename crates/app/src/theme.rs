@@ -291,3 +291,44 @@ pub(crate) fn terminal_palette(theme: Theme, prefs: &Preferences) -> Palette {
             fallback.palette()
         })
 }
+
+/// Colour conversion used by the theme editor.
+pub(crate) fn rgb_to_hsl(color: u32) -> (f32, f32, f32) {
+    let r = ((color >> 16) & 0xff) as f32 / 255.;
+    let g = ((color >> 8) & 0xff) as f32 / 255.;
+    let b = (color & 0xff) as f32 / 255.;
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let l = (max + min) / 2.;
+    let d = max - min;
+    if d < 1e-6 {
+        return (0., 0., l);
+    }
+    let s = d / (1. - (2. * l - 1.).abs());
+    let h = if max == r {
+        ((g - b) / d).rem_euclid(6.)
+    } else if max == g {
+        (b - r) / d + 2.
+    } else {
+        (r - g) / d + 4.
+    } * 60.;
+    (h, s.clamp(0., 1.), l)
+}
+
+pub(crate) fn hsl_to_rgb(h: f32, s: f32, l: f32) -> u32 {
+    let (s, l) = (s.clamp(0., 1.), l.clamp(0., 1.));
+    let c = (1. - (2. * l - 1.).abs()) * s;
+    let h6 = (h.rem_euclid(360.)) / 60.;
+    let x = c * (1. - (h6 % 2. - 1.).abs());
+    let (r, g, b) = match h6 as u32 {
+        0 => (c, x, 0.),
+        1 => (x, c, 0.),
+        2 => (0., c, x),
+        3 => (0., x, c),
+        4 => (x, 0., c),
+        _ => (c, 0., x),
+    };
+    let m = l - c / 2.;
+    let to = |v: f32| ((v + m) * 255.).round().clamp(0., 255.) as u32;
+    to(r) << 16 | to(g) << 8 | to(b)
+}

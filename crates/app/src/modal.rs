@@ -77,7 +77,10 @@ pub(crate) fn mode_action(mode: CommandMode, key: &gpui::Keystroke) -> Option<Mo
     }
 }
 
-pub(crate) fn take_mode_action(mode: &mut CommandMode, key: &gpui::Keystroke) -> Option<ModeAction> {
+pub(crate) fn take_mode_action(
+    mode: &mut CommandMode,
+    key: &gpui::Keystroke,
+) -> Option<ModeAction> {
     let action = mode_action(*mode, key)?;
     // Tab navigation and directional pane/resize operations can be repeated until Escape.
     if !matches!(

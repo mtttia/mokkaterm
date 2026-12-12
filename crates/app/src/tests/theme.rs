@@ -151,17 +151,17 @@ fn hsl_conversion_round_trips_and_handles_extremes() {
     for color in [
         0x000000, 0xffffff, 0xe39b45, 0x1f130d, 0x71d7ce, 0x808080, 0xff0000,
     ] {
-        let (h, s, l) = settings::rgb_to_hsl(color);
-        let back = settings::hsl_to_rgb(h, s, l);
+        let (h, s, l) = theme::rgb_to_hsl(color);
+        let back = theme::hsl_to_rgb(h, s, l);
         for shift in [16, 8, 0] {
             let a = ((color >> shift) & 0xff) as i32;
             let b = ((back >> shift) & 0xff) as i32;
             assert!((a - b).abs() <= 1, "{color:06x} -> {back:06x}");
         }
     }
-    assert_eq!(settings::hsl_to_rgb(0., 1., 0.5), 0xff0000);
-    assert_eq!(settings::hsl_to_rgb(120., 1., 0.5), 0x00ff00);
-    assert_eq!(settings::hsl_to_rgb(240., 1., 0.5), 0x0000ff);
-    assert_eq!(settings::hsl_to_rgb(50., 0.4, 0.), 0x000000);
-    assert_eq!(settings::hsl_to_rgb(50., 0.4, 1.), 0xffffff);
+    assert_eq!(theme::hsl_to_rgb(0., 1., 0.5), 0xff0000);
+    assert_eq!(theme::hsl_to_rgb(120., 1., 0.5), 0x00ff00);
+    assert_eq!(theme::hsl_to_rgb(240., 1., 0.5), 0x0000ff);
+    assert_eq!(theme::hsl_to_rgb(50., 0.4, 0.), 0x000000);
+    assert_eq!(theme::hsl_to_rgb(50., 0.4, 1.), 0xffffff);
 }

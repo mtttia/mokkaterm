@@ -126,7 +126,12 @@ pub(crate) fn wheel_mouse_bytes(
     }
 }
 
-pub(crate) fn mouse_bytes(point: Point, sgr: bool, released: bool, motion: bool) -> Option<Vec<u8>> {
+pub(crate) fn mouse_bytes(
+    point: Point,
+    sgr: bool,
+    released: bool,
+    motion: bool,
+) -> Option<Vec<u8>> {
     let col = point.column.0 + 1;
     let row = usize::try_from(point.line.0).ok()? + 1;
     if sgr {

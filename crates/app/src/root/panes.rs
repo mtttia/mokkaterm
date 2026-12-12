@@ -1,7 +1,12 @@
 use crate::*;
 
 impl Root {
-    pub(crate) fn observe_pane(view: &Entity<View>, pane: PaneId, window: &Window, cx: &mut Context<Self>) {
+    pub(crate) fn observe_pane(
+        view: &Entity<View>,
+        pane: PaneId,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         cx.subscribe_in(
             view,
             window,
@@ -62,7 +67,12 @@ impl Root {
         .detach();
     }
 
-    pub(crate) fn session_terminated(&mut self, pane: PaneId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn session_terminated(
+        &mut self,
+        pane: PaneId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(index) = self
             .tabs
             .iter()
@@ -173,7 +183,12 @@ impl Root {
             cx.notify();
         }
     }
-    pub(crate) fn enter_mode(&mut self, mode: CommandMode, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn enter_mode(
+        &mut self,
+        mode: CommandMode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.settings {
             return;
         }
@@ -181,7 +196,12 @@ impl Root {
         self.focus_active(window, cx);
         cx.notify();
     }
-    pub(crate) fn run_mode_action(&mut self, action: ModeAction, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn run_mode_action(
+        &mut self,
+        action: ModeAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let header_height = tab_bar_height(self.tabs.len(), window.is_fullscreen());
         match action {
             ModeAction::Exit => self.enter_mode(CommandMode::Normal, window, cx),

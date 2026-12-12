@@ -15,7 +15,12 @@ impl Root {
     /// Turn the active tab into panes of the neighbouring tab: its whole
     /// layout is placed beside the neighbour's, on the side it came from, and
     /// the sessions keep running.
-    pub(crate) fn tab_into_neighbor(&mut self, side: Side, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn tab_into_neighbor(
+        &mut self,
+        side: Side,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let source = self.active;
         let Some(target) = neighbor_tab(source, self.tabs.len(), side) else {
             return;
@@ -101,7 +106,12 @@ impl Root {
         })
         .detach();
     }
-    pub(crate) fn finish_close_tab(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn finish_close_tab(
+        &mut self,
+        id: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.closing_tabs.remove(&id);
         let Some(index) = self.tabs.iter().position(|tab| tab.id == id) else {
             return;
