@@ -12,7 +12,6 @@ pub struct PaneBounds {
     pub height: f32,
 }
 
-
 /// The pane next to `focused` in `direction`, preferring the closest and best aligned one.
 pub fn pane_in_direction(
     placements: &[(PaneId, PaneBounds)],
@@ -99,4 +98,3 @@ pub fn move_pane_in_direction(
     }
     Ok(false)
 }
-

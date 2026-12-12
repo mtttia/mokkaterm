@@ -1,5 +1,5 @@
-use mokkaterm_workspace::{Axis, Direction, Layout, PaneId, SessionDescriptor, SessionId};
 use mokkaterm_workspace::geometry::{PaneBounds, move_pane_in_direction, pane_in_direction};
+use mokkaterm_workspace::{Axis, Direction, Layout, PaneId, SessionDescriptor, SessionId};
 
 #[test]
 fn directional_focus_prefers_aligned_neighbours() {

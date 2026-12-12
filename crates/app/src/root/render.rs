@@ -138,7 +138,7 @@ impl Root {
                     }))),
             );
         }
-        let header = div()
+        div()
             .h(px(TAB_BAR_HEIGHT))
             .flex_none()
             .w_full()
@@ -185,8 +185,7 @@ impl Root {
                             .child(if self.starting { "…" } else { "+" }),
                     )
                     .on_click(cx.listener(|root, _, window, cx| root.new_tab(window, cx))),
-            );
-        header
+            )
     }
     /// The settings page, or the panes of the active tab.
     fn body(
@@ -444,7 +443,7 @@ impl Root {
         } = chrome;
         let source = dialog.source.read(cx);
         let palette = terminal_palette(source.system_theme, &source.preferences);
-        let modal = div()
+        div()
             .id("paste-overlay")
             .key_context("MokkaPaste")
             .absolute()
@@ -549,7 +548,6 @@ impl Root {
                                     ),
                             ),
                     ),
-            );
-        modal
+            )
     }
 }

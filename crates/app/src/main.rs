@@ -30,9 +30,6 @@ mod theme;
 mod updates;
 mod widgets;
 
-#[cfg(test)]
-mod tests;
-
 use bindings::{Bindings, GlobalShortcut};
 use metrics::*;
 use modal::*;
@@ -206,3 +203,6 @@ fn main() -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
