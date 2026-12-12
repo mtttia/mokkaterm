@@ -274,3 +274,73 @@ fn mouse_encodes_sgr_and_legacy_events() {
         Some(vec![27, b'[', b'M', 32, 35, 34])
     );
 }
+
+fn key_event(key: &str, key_char: Option<&str>, modifiers: gpui::Modifiers) -> KeyDownEvent {
+    KeyDownEvent {
+        keystroke: gpui::Keystroke {
+            key: key.into(),
+            key_char: key_char.map(str::to_owned),
+            modifiers,
+        },
+        is_held: false,
+    }
+}
+
+#[test]
+fn typing_into_a_field_appends_deletes_and_respects_the_limit() {
+    let none = gpui::Modifiers::default();
+    let mut text = String::new();
+    assert!(type_into(
+        &mut text,
+        &key_event("a", Some("a"), none),
+        false,
+        4
+    ));
+    assert!(type_into(
+        &mut text,
+        &key_event("b", Some("b"), none),
+        true,
+        4
+    ));
+    assert_eq!(text, "aB");
+    assert!(type_into(
+        &mut text,
+        &key_event("backspace", None, none),
+        false,
+        4
+    ));
+    assert_eq!(text, "a");
+    assert!(!type_into(
+        &mut String::new(),
+        &key_event("backspace", None, none),
+        false,
+        4
+    ));
+    // The limit counts bytes and a refused key leaves the text alone.
+    let mut full = "abcd".to_owned();
+    assert!(!type_into(
+        &mut full,
+        &key_event("e", Some("e"), none),
+        false,
+        4
+    ));
+    assert_eq!(full, "abcd");
+    // Shortcuts and control characters are not text.
+    let command = gpui::Modifiers {
+        platform: true,
+        ..none
+    };
+    assert!(!type_into(
+        &mut text,
+        &key_event("g", Some("g"), command),
+        false,
+        4
+    ));
+    assert!(!type_into(
+        &mut text,
+        &key_event("enter", Some("\n"), none),
+        false,
+        4
+    ));
+    assert_eq!(text, "a");
+}

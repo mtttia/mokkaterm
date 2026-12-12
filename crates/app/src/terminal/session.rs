@@ -135,6 +135,8 @@ pub(crate) fn create_view(
                 width: f32::from(window.viewport_size().width),
                 height: f32::from(window.viewport_size().height) - STATUS_BAR_HEIGHT,
             },
+            search: None,
+            last_search: String::new(),
         };
         v.resize(v.pane_bounds, cx);
         cx.observe_window_activation(window, |v, w, cx| v.focus_changed(w, cx))

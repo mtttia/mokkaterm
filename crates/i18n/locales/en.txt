@@ -224,6 +224,7 @@ shortcuts.error.conflict = {keys} is already used by “{action}”. Change that
 # --- Shortcut groups and actions
 group.tab = Tab
 group.pane = Panes
+group.search = Search
 group.mode = Menus
 group.view = Appearance
 
@@ -247,6 +248,7 @@ action.pane.move_next = Move pane forward
 action.pane.move_previous = Move pane backward
 action.pane.grow = Grow pane
 action.pane.shrink = Shrink pane
+action.search.find = Find in the output and scrollback
 action.mode.tab = Tab menu
 action.mode.pane = Pane menu
 action.mode.resize = Resize menu
@@ -286,4 +288,14 @@ fixed.copy = Copy
 fixed.paste = Paste
 fixed.scroll = Scroll history
 fixed.word = Move cursor by word
+fixed.search_step = Older / newer match while searching
 fixed.exit_menu = Leave a menu
+
+# --- Search in the terminal
+search.placeholder = Find
+search.no_results = No results
+search.count = {current} of {total}
+search.count_more = {current} of {total}+
+search.older = Older match
+search.newer = Newer match
+search.close = Close search

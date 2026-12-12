@@ -1,5 +1,9 @@
 //! Terminal state driven by PTY output. The caller owns PTY I/O.
 
+mod search;
+
+pub use search::{MAX_MATCHES, MatchKind, SearchStatus};
+
 use std::{cell::RefCell, rc::Rc};
 
 use alacritty_terminal::{
@@ -73,6 +77,7 @@ pub struct Terminal {
     modify_other_keys: ModifyOtherKeys,
     selection_anchor: Option<alacritty_terminal::index::Point>,
     selection_kind: SelectionKind,
+    search: Option<search::Search>,
 }
 
 impl Terminal {
@@ -106,6 +111,7 @@ impl Terminal {
             modify_other_keys: ModifyOtherKeys::default(),
             selection_anchor: None,
             selection_kind: SelectionKind::Simple,
+            search: None,
         })
     }
 
@@ -216,6 +222,62 @@ impl Terminal {
             text.pop();
         }
         Some(text)
+    }
+
+    /// Search `query` in the screen and the scrollback and go to the match nearest to the
+    /// bottom of the screen. An empty query ends the search. The text is matched literally,
+    /// ignoring case unless it has an upper-case letter.
+    pub fn set_search(&mut self, query: &str) {
+        self.search = search::Search::new(query);
+        if let Some(search) = &mut self.search {
+            search.refresh(&self.term);
+            search.select_initial(&self.term);
+            self.reveal_current_match();
+        }
+    }
+
+    /// The text being searched for, if a search is on.
+    pub fn search_query(&self) -> Option<&str> {
+        self.search.as_ref().map(search::Search::query)
+    }
+
+    /// Find the matches again after the output or the size changed. The view does not move.
+    pub fn refresh_search(&mut self) {
+        if let Some(search) = &mut self.search {
+            search.refresh(&self.term);
+        }
+    }
+
+    /// Go to the next match towards older (`older`) or newer text, wrapping around.
+    pub fn step_search(&mut self, older: bool) {
+        if let Some(search) = &mut self.search {
+            search.step(older);
+            self.reveal_current_match();
+        }
+    }
+
+    pub fn clear_search(&mut self) {
+        self.search = None;
+    }
+
+    pub fn search_status(&self) -> Option<SearchStatus> {
+        self.search.as_ref().map(search::Search::status)
+    }
+
+    /// How the cell at `point` is part of a match, for highlighting.
+    pub fn search_match_at(&self, point: alacritty_terminal::index::Point) -> Option<MatchKind> {
+        self.search.as_ref()?.kind_at(point)
+    }
+
+    fn reveal_current_match(&mut self) {
+        if let Some(found) = self
+            .search
+            .as_ref()
+            .and_then(|s| s.current_match())
+            .cloned()
+        {
+            search::reveal(&mut self.term, &found);
+        }
     }
 
     pub fn term(&self) -> &Term<impl EventListener + Clone> {

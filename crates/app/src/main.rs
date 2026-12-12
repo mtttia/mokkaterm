@@ -11,7 +11,7 @@ use gpui::{
 };
 use mokkaterm_config::{Preferences, Theme, ThemeVariant};
 use mokkaterm_pty::threaded::{Output, Session};
-use mokkaterm_terminal::{SelectionKind, Size, Terminal};
+use mokkaterm_terminal::{MatchKind, SelectionKind, Size, Terminal};
 use mokkaterm_workspace::geometry::{PaneBounds, move_pane_in_direction, pane_in_direction};
 use mokkaterm_workspace::{Axis, Direction, Layout, PaneId, SessionDescriptor, SessionId};
 use platform::{drag_native_window, reduce_motion, request_bell_attention};
@@ -26,6 +26,7 @@ mod root;
 mod settings;
 mod tab;
 mod terminal;
+mod text_input;
 mod theme;
 mod updates;
 mod widgets;
@@ -38,6 +39,7 @@ use root::*;
 use settings::{SettingsPage, SettingsState};
 use tab::*;
 use terminal::*;
+use text_input::*;
 use theme::*;
 use widgets::*;
 

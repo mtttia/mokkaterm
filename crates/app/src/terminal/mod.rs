@@ -2,10 +2,12 @@
 
 mod input;
 mod paint;
+mod search_bar;
 mod session;
 mod view;
 
 pub(crate) use input::*;
 pub(crate) use paint::*;
+pub(crate) use search_bar::*;
 pub(crate) use session::*;
 pub(crate) use view::*;

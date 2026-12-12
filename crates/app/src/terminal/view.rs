@@ -23,6 +23,10 @@ pub(crate) struct View {
     pub(crate) bindings: std::rc::Rc<Bindings>,
     pub(crate) view_active: bool,
     pub(crate) pane_bounds: PaneBounds,
+    /// The search bar, while it is open.
+    pub(crate) search: Option<SearchBar>,
+    /// What was searched for last, to start the next search from.
+    pub(crate) last_search: String,
 }
 pub(crate) struct PasteRequested(pub(crate) String);
 impl gpui::EventEmitter<PasteRequested> for View {}
@@ -62,6 +66,10 @@ impl View {
     ) {
         let k = &ev.keystroke;
         if self.bindings.lookup(k).is_some() {
+            return;
+        }
+        if self.search.is_some() && self.search_key(ev, window, cx) {
+            cx.stop_propagation();
             return;
         }
         if k.modifiers.shift && !k.modifiers.control && !k.modifiers.platform {
@@ -308,7 +316,9 @@ impl View {
     pub(crate) fn output(&mut self, event: Output, cx: &mut Context<Self>) {
         match event {
             Output::Bytes(data) => {
-                for e in self.terminal.advance(&data) {
+                let events = self.terminal.advance(&data);
+                self.search_output_changed(cx);
+                for e in events {
                     match e {
                         Event::Bell if self.preferences.general.bell_attention => {
                             request_bell_attention()
@@ -424,6 +434,7 @@ impl View {
                 });
                 self.cols = cols;
                 self.rows = rows;
+                self.search_resized();
             }
             cx.notify();
         }

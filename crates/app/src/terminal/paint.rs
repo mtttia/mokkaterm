@@ -151,6 +151,15 @@ pub(crate) fn line_runs(
         if cell.flags.contains(Flags::INVERSE) {
             std::mem::swap(&mut fg, &mut bg);
         }
+        let search_match = terminal.search_match_at(point);
+        match search_match {
+            Some(MatchKind::Current) => {
+                fg = CURRENT_MATCH_FOREGROUND;
+                bg = CURRENT_MATCH_BACKGROUND;
+            }
+            Some(MatchKind::Other) => bg = MATCH_BACKGROUND,
+            None => {}
+        }
         if renderable
             .selection
             .is_some_and(|range| range.contains(point))
@@ -170,6 +179,7 @@ pub(crate) fn line_runs(
             default_background: cell.bg == Color::Named(NamedColor::Background)
                 && !cell.flags.contains(Flags::INVERSE)
                 && !cursor
+                && search_match.is_none()
                 && !renderable
                     .selection
                     .is_some_and(|range| range.contains(point)),
@@ -244,6 +254,7 @@ impl Render for View {
         }
         div()
             .key_context("MokkaTerminal")
+            .relative()
             .w_full()
             .flex_1()
             .overflow_hidden()
@@ -263,5 +274,6 @@ impl Render for View {
             .when_some(self.status.clone(), |d, s| {
                 d.child(div().text_color(rgb(0xd7786c)).child(s))
             })
+            .children(self.render_search_bar(cx))
     }
 }

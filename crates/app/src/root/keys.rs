@@ -205,6 +205,13 @@ impl Root {
                 }
             }
             GlobalShortcut::PaneToNewTab => self.pane_to_new_tab(window, cx),
+            GlobalShortcut::Find => {
+                if let Some(tab) = self.tabs.get(self.active)
+                    && let Some(view) = tab.panes.get(&tab.focused)
+                {
+                    view.update(cx, |view, cx| view.open_search(window, cx));
+                }
+            }
             GlobalShortcut::RenameTab if !self.settings => {
                 if let Some(tab) = self.tabs.get(self.active) {
                     self.rename_tab = Some(tab.name.clone());
@@ -253,30 +260,15 @@ enum NameEdit {
 /// Longest tab or pane name, in bytes.
 const MAX_NAME_BYTES: usize = 128;
 
-/// Apply a key press to a name being edited: Enter confirms, Escape cancels, Backspace
-/// deletes and plain printable keys are appended.
+/// Apply a key press to a name being edited: Enter confirms, Escape cancels and the other
+/// keys edit the text.
 fn edit_name(name: &mut String, event: &KeyDownEvent, capslock: bool) -> NameEdit {
-    let modifiers = event.keystroke.modifiers;
     match event.keystroke.key.as_str() {
-        "escape" => return NameEdit::Cancelled,
-        "enter" => return NameEdit::Confirmed,
-        "backspace" => {
-            name.pop();
+        "escape" => NameEdit::Cancelled,
+        "enter" => NameEdit::Confirmed,
+        _ => {
+            type_into(name, event, capslock, MAX_NAME_BYTES);
+            NameEdit::Editing
         }
-        _ if !modifiers.control && !modifiers.platform && !modifiers.alt => {
-            let typed = with_capslock(&event.keystroke, capslock);
-            let text = typed
-                .key_char
-                .as_deref()
-                .or_else(|| (typed.key.chars().count() == 1).then_some(typed.key.as_str()));
-            if let Some(text) = text
-                && !text.chars().any(char::is_control)
-                && name.len() + text.len() <= MAX_NAME_BYTES
-            {
-                name.push_str(text);
-            }
-        }
-        _ => {}
     }
-    NameEdit::Editing
 }

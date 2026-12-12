@@ -83,3 +83,30 @@ fn measure_grouping_for_typical_terminal() {
     );
     assert!(count < 100 * 120 * 40);
 }
+
+#[test]
+fn search_matches_are_highlighted_and_the_current_one_stands_out() {
+    let mut terminal = Terminal::new(Size {
+        columns: 20,
+        lines: 3,
+    })
+    .unwrap();
+    terminal.advance(b"ab cd ab");
+    terminal.set_search("ab");
+    let backgrounds: Vec<(String, u32, bool)> =
+        line_runs(&terminal, 0, 20, 0, 0xffffff, 0x00ff00, false)
+            .into_iter()
+            .map(|run| (run.text, run.style.background, run.style.default_background))
+            .collect();
+    // The newest match is the current one; the older one is a plain match.
+    assert_eq!(backgrounds[0], ("ab".to_owned(), MATCH_BACKGROUND, false));
+    assert_eq!(backgrounds[2].0, "ab");
+    assert_eq!(backgrounds[2].1, CURRENT_MATCH_BACKGROUND);
+    // Without a search nothing is highlighted.
+    terminal.clear_search();
+    let runs = line_runs(&terminal, 0, 20, 0, 0xffffff, 0x00ff00, false);
+    assert!(
+        runs.iter()
+            .all(|run| run.style.background != MATCH_BACKGROUND)
+    );
+}
