@@ -1,7 +1,9 @@
 //! Terminal state driven by PTY output. The caller owns PTY I/O.
 
+mod links;
 mod search;
 
+pub use links::Link;
 pub use search::{MAX_MATCHES, MatchKind, SearchStatus};
 
 use std::{cell::RefCell, rc::Rc};
@@ -78,6 +80,7 @@ pub struct Terminal {
     selection_anchor: Option<alacritty_terminal::index::Point>,
     selection_kind: SelectionKind,
     search: Option<search::Search>,
+    links: links::Links,
 }
 
 impl Terminal {
@@ -112,6 +115,7 @@ impl Terminal {
             selection_anchor: None,
             selection_kind: SelectionKind::Simple,
             search: None,
+            links: links::Links::default(),
         })
     }
 
@@ -267,6 +271,26 @@ impl Terminal {
     /// How the cell at `point` is part of a match, for highlighting.
     pub fn search_match_at(&self, point: alacritty_terminal::index::Point) -> Option<MatchKind> {
         self.search.as_ref()?.kind_at(point)
+    }
+
+    /// The link shown at `point`: one a program set (OSC 8) or a web address in the text.
+    pub fn link_at(&self, point: alacritty_terminal::index::Point) -> Option<Link> {
+        self.links.link_at(&self.term, point)
+    }
+
+    /// Mark the cells of a link, which are then drawn underlined; `None` clears it.
+    pub fn set_link_highlight(
+        &mut self,
+        range: Option<(
+            alacritty_terminal::index::Point,
+            alacritty_terminal::index::Point,
+        )>,
+    ) {
+        self.links.set_highlight(range);
+    }
+
+    pub fn is_link_highlighted(&self, point: alacritty_terminal::index::Point) -> bool {
+        self.links.is_highlighted(point)
     }
 
     fn reveal_current_match(&mut self) {

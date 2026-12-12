@@ -3,6 +3,7 @@
 use crate::*;
 
 mod input;
+mod links;
 mod modal;
 mod paint;
 mod shortcuts;

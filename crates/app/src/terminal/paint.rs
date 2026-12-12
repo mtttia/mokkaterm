@@ -175,7 +175,8 @@ pub(crate) fn line_runs(
             background: bg,
             bold: cell.flags.contains(Flags::BOLD),
             italic: cell.flags.contains(Flags::ITALIC),
-            underline: cell.flags.intersects(Flags::ALL_UNDERLINES),
+            underline: cell.flags.intersects(Flags::ALL_UNDERLINES)
+                || terminal.is_link_highlighted(point),
             default_background: cell.bg == Color::Named(NamedColor::Background)
                 && !cell.flags.contains(Flags::INVERSE)
                 && !cursor
@@ -270,10 +271,17 @@ impl Render for View {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::mouse_up))
             .on_scroll_wheel(cx.listener(Self::scroll))
+            .on_modifiers_changed(cx.listener(
+                |view, event: &gpui::ModifiersChangedEvent, _, cx| {
+                    view.modifiers_changed(event.modifiers, cx)
+                },
+            ))
+            .when(self.hover_link.is_some(), |d| d.cursor_pointer())
             .child(body)
             .when_some(self.status.clone(), |d, s| {
                 d.child(div().text_color(rgb(0xd7786c)).child(s))
             })
             .children(self.render_search_bar(cx))
+            .children(self.render_link_target())
     }
 }

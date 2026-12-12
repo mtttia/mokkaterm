@@ -27,6 +27,10 @@ pub(crate) struct View {
     pub(crate) search: Option<SearchBar>,
     /// What was searched for last, to start the next search from.
     pub(crate) last_search: String,
+    /// The link under the pointer while the link modifier is held.
+    pub(crate) hover_link: Option<mokkaterm_terminal::Link>,
+    pub(crate) link_modifier_held: bool,
+    pub(crate) last_mouse: Option<gpui::Point<gpui::Pixels>>,
 }
 pub(crate) struct PasteRequested(pub(crate) String);
 impl gpui::EventEmitter<PasteRequested> for View {}
@@ -140,6 +144,9 @@ impl View {
         cx: &mut Context<Self>,
     ) {
         self.focus.focus(window);
+        if link_modifier(event.modifiers) && self.open_link_at(event.position, cx) {
+            return;
+        }
         let point = self.point_for_mouse(event.position);
         let mode = *self.terminal.term().mode();
         if mode.intersects(TermMode::MOUSE_MODE) && !event.modifiers.shift {
@@ -167,6 +174,9 @@ impl View {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.last_mouse = Some(event.position);
+        self.link_modifier_held = link_modifier(event.modifiers);
+        self.update_hover_link(cx);
         let mode = *self.terminal.term().mode();
         if self.selecting {
             self.selection_position = Some(event.position);
@@ -269,6 +279,7 @@ impl View {
         match route {
             WheelRoute::History => {
                 self.terminal.scroll(steps);
+                self.refresh_hover_link(cx);
                 if self.selecting {
                     let position = self.selection_position.unwrap_or(event.position);
                     self.terminal
@@ -318,6 +329,7 @@ impl View {
             Output::Bytes(data) => {
                 let events = self.terminal.advance(&data);
                 self.search_output_changed(cx);
+                self.refresh_hover_link(cx);
                 for e in events {
                     match e {
                         Event::Bell if self.preferences.general.bell_attention => {

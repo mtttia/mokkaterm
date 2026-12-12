@@ -137,6 +137,9 @@ pub(crate) fn create_view(
             },
             search: None,
             last_search: String::new(),
+            hover_link: None,
+            link_modifier_held: false,
+            last_mouse: None,
         };
         v.resize(v.pane_bounds, cx);
         cx.observe_window_activation(window, |v, w, cx| v.focus_changed(w, cx))
