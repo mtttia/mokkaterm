@@ -109,3 +109,11 @@ fn keyboard_shortcuts_do_not_conflict_with_regular_input() {
     key.modifiers.shift = true;
     assert_eq!(global_shortcut(&key), Some(GlobalShortcut::PreviousTab));
 }
+
+#[test]
+fn pane_commands_are_the_shortcuts_hidden_by_the_settings() {
+    assert!(GlobalShortcut::SplitHorizontal.is_pane_command());
+    assert!(GlobalShortcut::PaneToNewTab.is_pane_command());
+    assert!(!GlobalShortcut::NewTab.is_pane_command());
+    assert!(!GlobalShortcut::Settings.is_pane_command());
+}

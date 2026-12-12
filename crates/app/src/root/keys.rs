@@ -35,13 +35,39 @@ impl Root {
             cx.stop_propagation();
             return;
         }
+        if self.handle_rename_key(event, window, cx)
+            || (!self.settings && self.handle_mode_key(event, window, cx))
+            || (self.settings && self.handle_settings_key(event, window, cx))
+        {
+            cx.stop_propagation();
+            return;
+        }
+        let Some(shortcut) = self.bindings.lookup(&event.keystroke) else {
+            return;
+        };
+        // The panes are not on screen while the settings are open.
+        if !(self.settings && shortcut.is_pane_command()) {
+            self.run_shortcut(shortcut, window, cx);
+        }
+        cx.stop_propagation();
+    }
+
+    /// Typing into the pane or tab name being edited. Returns whether the key was consumed.
+    fn handle_rename_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let capslock = window.capslock().on;
         if let Some((pane, name)) = &mut self.rename_pane {
-            match event.keystroke.key.as_str() {
-                "escape" => {
+            match edit_name(name, event, capslock) {
+                NameEdit::Editing => {}
+                NameEdit::Cancelled => {
                     self.rename_pane = None;
                     self.focus_active(window, cx);
                 }
-                "enter" => {
+                NameEdit::Confirmed => {
                     let (pane, name) = (*pane, name.trim().to_owned());
                     if !name.is_empty()
                         && let Some(tab) = self
@@ -54,38 +80,18 @@ impl Root {
                     self.rename_pane = None;
                     self.focus_active(window, cx);
                 }
-                "backspace" => {
-                    name.pop();
-                }
-                _ if !event.keystroke.modifiers.control
-                    && !event.keystroke.modifiers.platform
-                    && !event.keystroke.modifiers.alt =>
-                {
-                    let typed = with_capslock(&event.keystroke, window.capslock().on);
-                    let text = typed
-                        .key_char
-                        .as_deref()
-                        .or_else(|| (typed.key.chars().count() == 1).then_some(typed.key.as_str()));
-                    if let Some(text) = text
-                        && !text.chars().any(char::is_control)
-                        && name.len() + text.len() <= 128
-                    {
-                        name.push_str(text);
-                    }
-                }
-                _ => {}
             }
-            cx.stop_propagation();
             cx.notify();
-            return;
+            return true;
         }
         if let Some(name) = &mut self.rename_tab {
-            match event.keystroke.key.as_str() {
-                "escape" => {
+            match edit_name(name, event, capslock) {
+                NameEdit::Editing => {}
+                NameEdit::Cancelled => {
                     self.rename_tab = None;
                     self.focus_active(window, cx);
                 }
-                "enter" => {
+                NameEdit::Confirmed => {
                     let name = name.trim().to_owned();
                     if !name.is_empty()
                         && let Some(tab) = self.tabs.get_mut(self.active)
@@ -95,63 +101,57 @@ impl Root {
                     self.rename_tab = None;
                     self.focus_active(window, cx);
                 }
-                "backspace" => {
-                    name.pop();
-                }
-                _ if !event.keystroke.modifiers.control
-                    && !event.keystroke.modifiers.platform
-                    && !event.keystroke.modifiers.alt =>
-                {
-                    let typed = with_capslock(&event.keystroke, window.capslock().on);
-                    let text = typed
-                        .key_char
-                        .as_deref()
-                        .or_else(|| (typed.key.chars().count() == 1).then_some(typed.key.as_str()));
-                    if let Some(text) = text
-                        && !text.chars().any(char::is_control)
-                        && name.len() + text.len() <= 128
-                    {
-                        name.push_str(text);
-                    }
-                }
-                _ => {}
             }
-            cx.stop_propagation();
             cx.notify();
-            return;
+            return true;
         }
-        if !self.settings {
-            let selected_mode = match self.bindings.lookup(&event.keystroke) {
-                Some(GlobalShortcut::ModeTab) => Some(CommandMode::Tab),
-                Some(GlobalShortcut::ModePane) => Some(CommandMode::Pane),
-                Some(GlobalShortcut::ModeResize) => Some(CommandMode::Resize),
-                _ => None,
-            };
-            if let Some(mode) = selected_mode {
-                self.enter_mode(mode, window, cx);
-                cx.stop_propagation();
-                return;
-            }
-            if self.mode != CommandMode::Normal {
-                if let Some(action) = take_mode_action(&mut self.mode, &event.keystroke) {
-                    self.focus_active(window, cx);
-                    self.run_mode_action(action, window, cx);
-                }
-                cx.stop_propagation();
-                return;
-            }
+        false
+    }
+
+    /// Entering a command mode, or acting inside one. Returns whether the key was consumed.
+    fn handle_mode_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let selected_mode = match self.bindings.lookup(&event.keystroke) {
+            Some(GlobalShortcut::ModeTab) => Some(CommandMode::Tab),
+            Some(GlobalShortcut::ModePane) => Some(CommandMode::Pane),
+            Some(GlobalShortcut::ModeResize) => Some(CommandMode::Resize),
+            _ => None,
+        };
+        if let Some(mode) = selected_mode {
+            self.enter_mode(mode, window, cx);
+            return true;
         }
-        if self.settings && event.keystroke.key == "escape" {
+        if self.mode != CommandMode::Normal {
+            if let Some(action) = take_mode_action(&mut self.mode, &event.keystroke) {
+                self.focus_active(window, cx);
+                self.run_mode_action(action, window, cx);
+            }
+            return true;
+        }
+        false
+    }
+
+    /// Escape and the opacity slider keys while the settings are open.
+    /// Returns whether the key was consumed.
+    fn handle_settings_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if event.keystroke.key == "escape" {
             if self.ui.theme_editor.is_some() {
                 self.close_theme_editor(window, cx);
             } else {
                 self.toggle_settings(window, cx);
             }
-            cx.stop_propagation();
-            return;
+            return true;
         }
-        if self.settings
-            && self.settings_page == SettingsPage::Appearance
+        if self.settings_page == SettingsPage::Appearance
             && self.ui.theme_editor.is_none()
             && self.opacity_focused
             && self.focus.is_focused(window)
@@ -167,32 +167,19 @@ impl Root {
             };
             if let Some(value) = value {
                 self.set_opacity(value, window, cx);
-                cx.stop_propagation();
-                return;
+                return true;
             }
         }
-        let Some(shortcut) = self.bindings.lookup(&event.keystroke) else {
-            return;
-        };
-        if self.settings
-            && matches!(
-                shortcut,
-                GlobalShortcut::SplitHorizontal
-                    | GlobalShortcut::SplitVertical
-                    | GlobalShortcut::ClosePane
-                    | GlobalShortcut::NextPane
-                    | GlobalShortcut::PreviousPane
-                    | GlobalShortcut::MovePaneNext
-                    | GlobalShortcut::MovePanePrevious
-                    | GlobalShortcut::GrowPane
-                    | GlobalShortcut::ShrinkPane
-                    | GlobalShortcut::TogglePaneMaximize
-                    | GlobalShortcut::PaneToNewTab
-            )
-        {
-            cx.stop_propagation();
-            return;
-        }
+        false
+    }
+
+    /// Run a global shortcut. Tab-only shortcuts do nothing while the settings are open.
+    fn run_shortcut(
+        &mut self,
+        shortcut: GlobalShortcut,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match shortcut {
             GlobalShortcut::NewTab => self.new_tab(window, cx),
             GlobalShortcut::CloseTab => self.close_tab(self.active, window, cx),
@@ -253,6 +240,43 @@ impl Root {
             ),
             GlobalShortcut::NextTab | GlobalShortcut::PreviousTab => {}
         }
-        cx.stop_propagation();
     }
+}
+
+/// What a key press did to a name being edited.
+enum NameEdit {
+    Editing,
+    Confirmed,
+    Cancelled,
+}
+
+/// Longest tab or pane name, in bytes.
+const MAX_NAME_BYTES: usize = 128;
+
+/// Apply a key press to a name being edited: Enter confirms, Escape cancels, Backspace
+/// deletes and plain printable keys are appended.
+fn edit_name(name: &mut String, event: &KeyDownEvent, capslock: bool) -> NameEdit {
+    let modifiers = event.keystroke.modifiers;
+    match event.keystroke.key.as_str() {
+        "escape" => return NameEdit::Cancelled,
+        "enter" => return NameEdit::Confirmed,
+        "backspace" => {
+            name.pop();
+        }
+        _ if !modifiers.control && !modifiers.platform && !modifiers.alt => {
+            let typed = with_capslock(&event.keystroke, capslock);
+            let text = typed
+                .key_char
+                .as_deref()
+                .or_else(|| (typed.key.chars().count() == 1).then_some(typed.key.as_str()));
+            if let Some(text) = text
+                && !text.chars().any(char::is_control)
+                && name.len() + text.len() <= MAX_NAME_BYTES
+            {
+                name.push_str(text);
+            }
+        }
+        _ => {}
+    }
+    NameEdit::Editing
 }
