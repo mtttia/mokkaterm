@@ -66,6 +66,24 @@ const IDS: [(GlobalShortcut, &str); 26] = [
 ];
 
 impl GlobalShortcut {
+    /// Shortcuts that act on the panes of the active tab, which are hidden while the
+    /// settings are open.
+    pub fn is_pane_command(self) -> bool {
+        matches!(
+            self,
+            Self::SplitHorizontal
+                | Self::SplitVertical
+                | Self::ClosePane
+                | Self::NextPane
+                | Self::PreviousPane
+                | Self::MovePaneNext
+                | Self::MovePanePrevious
+                | Self::GrowPane
+                | Self::ShrinkPane
+                | Self::TogglePaneMaximize
+                | Self::PaneToNewTab
+        )
+    }
     #[cfg(test)]
     pub fn id(self) -> &'static str {
         IDS.iter()
