@@ -140,11 +140,20 @@ impl Root {
             SettingsPage::Shortcuts => self.render_shortcuts_page(c, cx),
             SettingsPage::About => self.render_about_page(c, cx),
         };
-        let mut column = div().w_full().max_w(px(760.)).flex().flex_col().gap_6();
+        // Nothing in the page may shrink: the scroll container gives the page all the
+        // height it needs, and a card (it clips its content) would otherwise be
+        // squeezed into the visible height and cut off the end of a long page.
+        let mut column = div()
+            .w_full()
+            .max_w(px(760.))
+            .flex()
+            .flex_col()
+            .flex_none()
+            .gap_6();
         if !editing {
-            column = column.child(page_header(title, help, c));
+            column = column.child(page_header(title, help, c).flex_none());
         }
-        column = column.child(body);
+        column = column.child(div().flex_none().child(body));
         if let Some(error) = &self.error {
             column = column.child(error_note(error, c));
         }
@@ -159,10 +168,20 @@ impl Root {
                     .id("settings-page")
                     .flex_1()
                     .min_w_0()
+                    .min_h_0()
                     .overflow_y_scroll()
-                    .px_10()
-                    .py_8()
-                    .child(column),
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .w_full()
+                            .flex_none()
+                            .flex()
+                            .flex_col()
+                            .px_10()
+                            .py_8()
+                            .child(column),
+                    ),
             )
             .into_any_element()
     }
