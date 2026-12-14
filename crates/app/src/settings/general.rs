@@ -250,6 +250,30 @@ impl Root {
                 cx,
             ),
         ];
+        let shell = vec![
+            self.flag_row(
+                "flag-inherit-directory",
+                t("general.inherit_directory.title"),
+                t("general.inherit_directory.help"),
+                g.inherit_directory,
+                true,
+                false,
+                |g, v| g.inherit_directory = v,
+                c,
+                cx,
+            ),
+            self.flag_row(
+                "flag-long-commands",
+                t("general.long_commands.title"),
+                t("general.long_commands.help"),
+                g.mark_long_commands,
+                true,
+                false,
+                |g, v| g.mark_long_commands = v,
+                c,
+                cx,
+            ),
+        ];
         let updates = div()
             .id("flag-updates")
             .cursor_pointer()
@@ -293,6 +317,7 @@ impl Root {
             .child(group(t("general.group.closing"), closing, c))
             .child(group(t("general.group.clipboard"), clipboard, c))
             .child(group(t("general.group.behavior"), behavior, c))
+            .child(group(t("general.group.shell"), shell, c))
             .child(group(
                 t("general.group.updates"),
                 vec![updates, install_on_quit],

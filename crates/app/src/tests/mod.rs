@@ -6,6 +6,7 @@ mod input;
 mod links;
 mod modal;
 mod paint;
+mod shell;
 mod shortcuts;
 mod theme;
 

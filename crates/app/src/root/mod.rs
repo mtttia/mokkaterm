@@ -6,6 +6,7 @@ mod panes;
 mod paste;
 mod prefs;
 mod render;
+mod shell;
 mod tabs;
 
 pub(crate) use activity::*;
@@ -44,5 +45,8 @@ pub(crate) struct Root {
     /// Tabs with a running process, mapped to the check that first saw it,
     /// so the arrival of the mark replays each time a process starts.
     pub(crate) busy_tabs: std::collections::HashMap<u64, u64>,
+    /// Tabs where a long command finished while they were out of sight, mapped to
+    /// whether it succeeded. The mark goes away when the tab is looked at.
+    pub(crate) finished_tabs: std::collections::HashMap<u64, bool>,
     pub(crate) activity_checks: u64,
 }

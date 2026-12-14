@@ -205,6 +205,21 @@ impl Root {
                 }
             }
             GlobalShortcut::PaneToNewTab => self.pane_to_new_tab(window, cx),
+            GlobalShortcut::PromptPrevious | GlobalShortcut::PromptNext => {
+                let previous = shortcut == GlobalShortcut::PromptPrevious;
+                if let Some(tab) = self.tabs.get(self.active)
+                    && let Some(view) = tab.panes.get(&tab.focused)
+                {
+                    view.update(cx, |view, cx| view.jump_to_prompt(previous, cx));
+                }
+            }
+            GlobalShortcut::SelectOutput => {
+                if let Some(tab) = self.tabs.get(self.active)
+                    && let Some(view) = tab.panes.get(&tab.focused)
+                {
+                    view.update(cx, |view, cx| view.select_output(cx));
+                }
+            }
             GlobalShortcut::Find => {
                 if let Some(tab) = self.tabs.get(self.active)
                     && let Some(view) = tab.panes.get(&tab.focused)

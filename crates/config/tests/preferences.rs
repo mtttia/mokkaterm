@@ -301,6 +301,22 @@ fn general_flags_default_round_trip_and_stay_out_of_default_files() -> anyhow::R
 }
 
 #[test]
+fn shell_integration_flags_default_on_and_the_long_command_time_is_checked() -> anyhow::Result<()> {
+    let defaults = Preferences::default();
+    assert!(defaults.general.inherit_directory);
+    assert!(defaults.general.mark_long_commands);
+    assert_eq!(defaults.general.long_command_seconds, 10);
+    let prefs = Preferences::parse(
+        "[general]\ninherit_directory = false\nmark_long_commands = false\nlong_command_seconds = 30\n",
+    )?;
+    assert!(!prefs.general.inherit_directory && !prefs.general.mark_long_commands);
+    assert_eq!(prefs.general.long_command_seconds, 30);
+    assert!(Preferences::parse("[general]\nlong_command_seconds = 0").is_err());
+    assert!(Preferences::parse("[general]\nlong_command_seconds = 86401").is_err());
+    Ok(())
+}
+
+#[test]
 fn paste_review_can_be_limited_to_multiline_text() -> anyhow::Result<()> {
     use mokkaterm_config::General;
     let always = General::default();

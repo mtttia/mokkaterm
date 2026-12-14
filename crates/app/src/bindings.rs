@@ -34,10 +34,13 @@ pub enum GlobalShortcut {
     FontIncrease,
     FontDecrease,
     Find,
+    PromptPrevious,
+    PromptNext,
+    SelectOutput,
 }
 
 /// Every action with its configuration id.
-const IDS: [(GlobalShortcut, &str); 27] = [
+const IDS: [(GlobalShortcut, &str); 30] = [
     (GlobalShortcut::NewTab, "tab.new"),
     (GlobalShortcut::CloseTab, "tab.close"),
     (GlobalShortcut::RenameTab, "tab.rename"),
@@ -64,6 +67,9 @@ const IDS: [(GlobalShortcut, &str); 27] = [
     (GlobalShortcut::FontIncrease, "font.increase"),
     (GlobalShortcut::FontDecrease, "font.decrease"),
     (GlobalShortcut::Find, "search.find"),
+    (GlobalShortcut::PromptPrevious, "prompt.previous"),
+    (GlobalShortcut::PromptNext, "prompt.next"),
+    (GlobalShortcut::SelectOutput, "output.select"),
     (GlobalShortcut::Settings, "settings"),
 ];
 
@@ -85,6 +91,9 @@ impl GlobalShortcut {
                 | Self::TogglePaneMaximize
                 | Self::PaneToNewTab
                 | Self::Find
+                | Self::PromptPrevious
+                | Self::PromptNext
+                | Self::SelectOutput
         )
     }
     #[cfg(test)]

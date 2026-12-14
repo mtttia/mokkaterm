@@ -94,6 +94,10 @@ fn previous_cell<T>(term: &Term<T>, point: Point) -> Option<Point> {
 
 fn explicit_link<T>(term: &Term<T>, point: Point) -> Option<Link> {
     let hyperlink = term.grid()[point].hyperlink()?;
+    // The marker of a prompt (see `shell`) is not a link.
+    if hyperlink.uri() == crate::shell::PROMPT_URI {
+        return None;
+    }
     let same = |p: Point| term.grid()[p].hyperlink().as_ref() == Some(&hyperlink);
     let mut start = point;
     while let Some(before) = previous_cell(term, start).filter(|p| same(*p)) {

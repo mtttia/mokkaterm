@@ -94,6 +94,7 @@ settings.page.about = About
 general.group.closing = Closing
 general.group.clipboard = Pasting and clipboard
 general.group.behavior = Behaviour
+general.group.shell = Shell integration
 general.group.updates = Updates
 general.close_running.title = Confirm before closing a terminal that is running something
 general.close_running.help = Closing a tab or a pane ends its shell and anything running in it.
@@ -115,6 +116,10 @@ general.bell.title = Ask for attention on the bell
 general.bell.help = Bounces the Dock icon when a program rings the terminal bell.
 general.new_tab_after.title = Open new tabs next to the current one
 general.new_tab_after.help = Otherwise a new tab is added at the end of the tab bar.
+general.inherit_directory.title = Open new tabs and panes in the current directory
+general.inherit_directory.help = Uses the directory the shell reports (OSC 7, see the README). When it does not report one, new tabs and panes start in the usual place.
+general.long_commands.title = Mark tabs when a long command finishes
+general.long_commands.help = A green or red dot tells whether it succeeded, and the Dock icon asks for attention when the window is in the background. Needs the shell to mark its commands (OSC 133, see the README).
 general.updates.title = Check for updates automatically
 
 # --- Settings: theme page
@@ -225,6 +230,7 @@ shortcuts.error.conflict = {keys} is already used by “{action}”. Change that
 group.tab = Tab
 group.pane = Panes
 group.search = Search
+group.shell = Shell integration
 group.mode = Menus
 group.view = Appearance
 
@@ -249,6 +255,9 @@ action.pane.move_previous = Move pane backward
 action.pane.grow = Grow pane
 action.pane.shrink = Shrink pane
 action.search.find = Find in the output and scrollback
+action.prompt.previous = Go to the previous prompt
+action.prompt.next = Go to the next prompt
+action.output.select = Select the output of the last command
 action.mode.tab = Tab menu
 action.mode.pane = Pane menu
 action.mode.resize = Resize menu
@@ -299,3 +308,7 @@ search.count_more = {current} of {total}+
 search.older = Older match
 search.newer = Newer match
 search.close = Close search
+
+# --- Shell integration
+shell.not_integrated = This shell does not mark its prompts. See the README to turn shell integration on.
+shell.no_output = There is no command output to select.

@@ -76,6 +76,7 @@ impl Root {
         for (index, tab) in self.tabs.iter().enumerate() {
             let selected_tab = !self.settings && index == self.active;
             let busy = self.busy_tabs.get(&tab.id).copied();
+            let finished = self.finished_tabs.get(&tab.id).copied();
             tabs = tabs.child(
                 div()
                     .flex()
@@ -109,6 +110,7 @@ impl Root {
                                             reduce_motion,
                                         ))
                                     })
+                                    .when_some(finished, |label, ok| label.child(finished_mark(ok)))
                                     .child(if index == self.active {
                                         self.rename_tab.clone().unwrap_or_else(|| tab.name.clone())
                                     } else {

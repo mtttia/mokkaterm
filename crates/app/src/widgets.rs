@@ -60,3 +60,21 @@ pub(crate) fn busy_mark(
     }
     mark.into_any_element()
 }
+
+/// Colours of the mark of a finished command: it went well, or it failed.
+const FINISHED_OK: u32 = 0x7fb88c;
+const FINISHED_FAILED: u32 = 0xd7786c;
+
+/// Mark shown next to the name of a tab where a long command finished out of sight.
+pub(crate) fn finished_mark(succeeded: bool) -> gpui::AnyElement {
+    div()
+        .flex_none()
+        .size(px(7.))
+        .rounded_full()
+        .bg(rgb(if succeeded {
+            FINISHED_OK
+        } else {
+            FINISHED_FAILED
+        }))
+        .into_any_element()
+}

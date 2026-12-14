@@ -60,6 +60,14 @@ impl Root {
         cx.subscribe_in(
             view,
             window,
+            move |root, _, event: &CommandFinished, window, cx| {
+                root.command_finished(pane, event, window, cx);
+            },
+        )
+        .detach();
+        cx.subscribe_in(
+            view,
+            window,
             move |root, _, _: &SessionTerminated, window, cx| {
                 root.session_terminated(pane, window, cx);
             },
@@ -160,6 +168,7 @@ impl Root {
                 pane.update(cx, |view, _| view.set_active(active, window));
             }
         }
+        self.clear_finished_mark(window, cx);
         if !self.settings
             && self.mode == CommandMode::Normal
             && self.rename_tab.is_none()
@@ -299,7 +308,8 @@ impl Root {
         self.error = None;
         cx.notify();
         let prefs = self.preferences.clone();
-        let task = cx.background_spawn(async move { prepare_session(&prefs) });
+        let directory = self.inherited_directory(cx);
+        let task = cx.background_spawn(async move { prepare_session(&prefs, directory) });
         cx.spawn_in(window, async move |root, cx| {
             let prepared = task.await;
             let _ = root.update_in(cx, |root, window, cx| {

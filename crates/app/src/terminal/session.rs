@@ -6,7 +6,11 @@ pub(crate) struct PreparedSession {
     pub(crate) output: std::sync::mpsc::Receiver<Output>,
     pub(crate) completion: std::sync::mpsc::Receiver<()>,
 }
-pub(crate) fn prepare_session(preferences: &Preferences) -> anyhow::Result<PreparedSession> {
+/// Start a shell. `directory`, when given, is where it starts instead of the configured one.
+pub(crate) fn prepare_session(
+    preferences: &Preferences,
+    directory: Option<std::path::PathBuf>,
+) -> anyhow::Result<PreparedSession> {
     let shell = preferences.selected_shell();
     let mut command = match &shell.program {
         Some(program) => CommandBuilder::new(program),
@@ -24,6 +28,9 @@ pub(crate) fn prepare_session(preferences: &Preferences) -> anyhow::Result<Prepa
             "shell directory is not a directory: {}",
             directory.display()
         );
+        command.cwd(directory);
+    }
+    if let Some(directory) = directory.filter(|directory| directory.is_dir()) {
         command.cwd(directory);
     }
     command.env("TERM", "xterm-256color");
@@ -140,6 +147,7 @@ pub(crate) fn create_view(
             hover_link: None,
             link_modifier_held: false,
             last_mouse: None,
+            notice: None,
         };
         v.resize(v.pane_bounds, cx);
         cx.observe_window_activation(window, |v, w, cx| v.focus_changed(w, cx))

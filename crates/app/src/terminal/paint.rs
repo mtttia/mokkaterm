@@ -282,6 +282,6 @@ impl Render for View {
                 d.child(div().text_color(rgb(0xd7786c)).child(s))
             })
             .children(self.render_search_bar(cx))
-            .children(self.render_link_target())
+            .children(self.render_link_target().or_else(|| self.render_notice()))
     }
 }

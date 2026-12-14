@@ -52,7 +52,7 @@ fn main() -> anyhow::Result<()> {
     mokkaterm_i18n::set_locale(
         mokkaterm_i18n::Locale::from_code(&preferences.appearance.language).unwrap_or_default(),
     );
-    let prepared = prepare_session(&preferences)?;
+    let prepared = prepare_session(&preferences, None)?;
     let completions: Completions = Default::default();
     let completions_for_app = completions.clone();
     let mut prepared = Some(prepared);
@@ -134,6 +134,10 @@ fn main() -> anyhow::Result<()> {
                             cx.notify();
                         })
                         .detach();
+                        cx.observe_window_activation(window, |root: &mut Root, window, cx| {
+                            root.clear_finished_mark(window, cx);
+                        })
+                        .detach();
                         cx.observe_window_appearance(window, |root: &mut Root, window, cx| {
                             root.sync_component_theme(window, cx);
                             cx.notify();
@@ -168,6 +172,7 @@ fn main() -> anyhow::Result<()> {
                             save_lock: Default::default(),
                             updates: updates::UpdateState::new(),
                             busy_tabs: Default::default(),
+                            finished_tabs: Default::default(),
                             activity_checks: 0,
                         };
                         root.start_update_checks(cx);

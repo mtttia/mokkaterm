@@ -77,6 +77,65 @@ Il sito (landing page e documentazione in Markdown) è in [`website/`](website/R
 
 La verifica dei processi è una fotografia dello stato al momento del controllo: può cambiare prima della chiusura. I comandi builtin possono non essere distinguibili da una shell inattiva e le shell non riconosciute vengono considerate da confermare.
 
+### Integrazione con la shell
+
+MokkaTerm legge due sequenze che la shell può emettere, e non tocca i tuoi file di configurazione: per attivarle aggiungi tu lo snippet qui sotto al file della tua shell.
+
+- **OSC 7** dice in quale directory si trova la shell. Con `inherit_directory` (acceso di default, pagina **General**) una nuova tab o un nuovo split si aprono nella directory del pannello a fuoco. Si usa solo se l'host indicato è questo computer (una shell collegata con `ssh` riporta il nome dell'altra macchina e viene ignorata) e la directory esiste; altrimenti la shell parte dove di solito. Se in `[shell]` hai configurato una directory, vale solo quando la shell non ha detto dove si trova.
+- **OSC 133** segna dove iniziano il prompt, il comando e il suo output, e come finisce il comando. Il segno sta nelle celle, quindi scorre, si riflette al ridimensionamento e sparisce con il testo nello storico. Ne derivano:
+  - **`Cmd-↑` / `Cmd-↓`** (`Ctrl-Shift-↑` / `↓` su Linux) per andare al prompt precedente o successivo; dopo l'ultimo si torna in fondo.
+  - **`Cmd-Shift-A`** (`Ctrl-Shift-A` su Linux) per selezionare l'output dell'ultimo comando che ha stampato qualcosa (anche mentre ancora gira); poi `Cmd-C` lo copia. Con `copy_on_select` si copia subito.
+  - **Segno sulla tab**: quando finisce un comando durato almeno `long_command_seconds` (10 di default) mentre non stai guardando quella tab, vicino al nome compare un pallino verde (riuscito) o rosso (uscita diversa da zero), e se la finestra è in secondo piano l'icona nel Dock richiama l'attenzione. Il pallino sparisce quando guardi la tab. Si spegne con `mark_long_commands` (pagina **General**).
+
+  Se la shell non segna i prompt, quelle scorciatoie mostrano per qualche secondo un avviso nel pannello. Per selezionare l'output serve anche l'inizio del comando (`C`); un comando che va a capo o occupa più righe è trattato come parte del prompt fino a quel momento.
+
+**zsh** (alla fine di `~/.zshrc`, dopo tema e framework: se ricostruiscono `PS1` dopo di te perdi il segno del prompt):
+
+```zsh
+__mokka_url_path() {
+  local i ch hex LC_CTYPE=C LC_COLLATE=C LC_ALL= LANG=
+  REPLY=
+  for ((i = 1; i <= ${#PWD}; ++i)); do
+    ch=$PWD[i]
+    if [[ $ch == [/._~A-Za-z0-9-] ]]; then REPLY+=$ch; else printf -v hex '%02X' "'$ch"; REPLY+=%$hex; fi
+  done
+}
+__mokka_precmd() {
+  local code=$?
+  __mokka_url_path
+  printf '\e]133;D;%s\a\e]7;file://%s%s\a' "$code" "$HOST" "$REPLY"
+  [[ $PS1 == *'133;A'* ]] || PS1=$'%{\e]133;A\a%}'$PS1$'%{\e]133;B\a%}'
+}
+__mokka_preexec() { printf '\e]133;C\a' }
+autoload -Uz add-zsh-hook
+add-zsh-hook precmd __mokka_precmd
+add-zsh-hook preexec __mokka_preexec
+```
+
+**bash** (in `~/.bashrc`; `PS0`, che segna l'inizio del comando, esiste da bash 4.4: il bash 3.2 di macOS non lo ha e le tab non ricevono il segno di fine comando, ma OSC 7, i salti tra prompt e le directory funzionano):
+
+```bash
+__mokka_url_path() {
+  local i c n LC_ALL=C
+  for ((i = 0; i < ${#PWD}; i++)); do
+    c=${PWD:i:1}
+    case $c in
+      [a-zA-Z0-9/._~-]) printf '%s' "$c" ;;
+      *) printf -v n '%d' "'$c"; printf '%%%02X' $((n & 255)) ;;
+    esac
+  done
+}
+__mokka_prompt() {
+  local code=$?
+  printf '\e]133;D;%s\a\e]7;file://%s%s\a' "$code" "$HOSTNAME" "$(__mokka_url_path)"
+}
+PROMPT_COMMAND="__mokka_prompt${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
+PS1='\[\e]133;A\a\]'$PS1'\[\e]133;B\a\]'
+PS0=$'\e]133;C\a'
+```
+
+Le altre shell vanno bene se emettono `ESC ] 133 ; A/B/C/D BEL` e `ESC ] 7 ; file://host/percorso BEL` (con il percorso in percent-encoding). I segni sono celle con un collegamento interno `mokkaterm:prompt`: non sono mai cliccabili e non compaiono nel testo copiato.
+
 ### Aspetto e controlli
 
 - L'interfaccia è disponibile **solo in inglese**; tutte le scritte sono in un catalogo (vedi «Internazionalizzazione») pronto ad accogliere altre lingue.
@@ -187,6 +246,8 @@ La tabella riporta i valori predefiniti.
 | Ridimensiona pannello | `Cmd-Option-↑` / `↓` | `Ctrl-Alt-↑` / `↓` |
 | Ingrandisci / riduci il font | `Cmd-+` / `Cmd--` | `Ctrl-Shift-+` / `Ctrl-Shift--` |
 | Cerca nell'output e nello storico | `Cmd-F` | `Ctrl-Shift-F` |
+| Prompt precedente / successivo | `Cmd-↑` / `Cmd-↓` | `Ctrl-Shift-↑` / `↓` |
+| Seleziona l'output dell'ultimo comando | `Cmd-Shift-A` | `Ctrl-Shift-A` |
 | Impostazioni | `Cmd-,` | `Ctrl-Shift-,` |
 | Scorri storico | `Shift-PageUp` / `Shift-PageDown` | `Shift-PageUp` / `Shift-PageDown` |
 | Sposta il cursore per parola | `Option-←` / `→` | `Alt-←` / `→` |
@@ -236,6 +297,9 @@ scrollback = 10000          # da 0 a 10000 righe
 # bell_attention = true          # rimbalzo del Dock sulla campanella
 # scroll_on_input = true         # torna al prompt quando scrivi o incolli
 # new_tab_after_current = false  # nuove tab accanto a quella corrente
+# inherit_directory = true       # nuove tab e split nella directory del pannello (OSC 7)
+# mark_long_commands = true      # pallino sulla tab a fine di un comando lungo (OSC 133)
+# long_command_seconds = 10      # da 1 a 86400: durata oltre la quale un comando è lungo
 
 # Temi personalizzati: l'id è in minuscolo, con cifre e '-', e non può coincidere con un tema predefinito.
 # Si possono usare come dark_palette / light_palette a seconda di `mode`.

@@ -75,7 +75,8 @@ impl Root {
         self.error = None;
         cx.notify();
         let prefs = self.preferences.clone();
-        let task = cx.background_spawn(async move { prepare_session(&prefs) });
+        let directory = self.inherited_directory(cx);
+        let task = cx.background_spawn(async move { prepare_session(&prefs, directory) });
         cx.spawn_in(window, async move |root, cx| {
             let prepared = task.await;
             let _ = root.update_in(cx, |root, window, cx| {

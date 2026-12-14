@@ -31,6 +31,8 @@ pub(crate) struct View {
     pub(crate) hover_link: Option<mokkaterm_terminal::Link>,
     pub(crate) link_modifier_held: bool,
     pub(crate) last_mouse: Option<gpui::Point<gpui::Pixels>>,
+    /// A short message shown in the corner of the pane for a few seconds.
+    pub(crate) notice: Option<String>,
 }
 pub(crate) struct PasteRequested(pub(crate) String);
 impl gpui::EventEmitter<PasteRequested> for View {}
@@ -330,6 +332,7 @@ impl View {
                 let events = self.terminal.advance(&data);
                 self.search_output_changed(cx);
                 self.refresh_hover_link(cx);
+                self.emit_shell_events(cx);
                 for e in events {
                     match e {
                         Event::Bell if self.preferences.general.bell_attention => {

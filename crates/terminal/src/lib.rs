@@ -2,9 +2,11 @@
 
 mod links;
 mod search;
+mod shell;
 
 pub use links::Link;
 pub use search::{MAX_MATCHES, MatchKind, SearchStatus};
+pub use shell::{ShellEvent, WorkingDirectory};
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -81,6 +83,7 @@ pub struct Terminal {
     selection_kind: SelectionKind,
     search: Option<search::Search>,
     links: links::Links,
+    shell: shell::Shell,
 }
 
 impl Terminal {
@@ -116,6 +119,7 @@ impl Terminal {
             selection_kind: SelectionKind::Simple,
             search: None,
             links: links::Links::default(),
+            shell: shell::Shell::default(),
         })
     }
 
@@ -127,6 +131,7 @@ impl Terminal {
             match step {
                 OscStep::Bytes(bytes) => self.parser.advance(&mut self.term, &bytes),
                 OscStep::Reset => self.parser = Processor::new(),
+                OscStep::Shell(payload) => self.shell.handle(&mut self.term, &payload),
             }
         }
         self.restore_selection_anchor(anchor_at_start);
@@ -293,6 +298,44 @@ impl Terminal {
         self.links.is_highlighted(point)
     }
 
+    /// How far the view is scrolled back into the history, in lines.
+    pub fn term_display_offset(&self) -> usize {
+        self.term.grid().display_offset()
+    }
+
+    /// The working directory the shell reported with OSC 7, if it did.
+    pub fn working_directory(&self) -> Option<&WorkingDirectory> {
+        self.shell.directory()
+    }
+
+    /// What happened in the shell since the last call (OSC 133).
+    pub fn take_shell_events(&mut self) -> Vec<ShellEvent> {
+        self.shell.take_events()
+    }
+
+    /// The shell marks its prompts (OSC 133), so the prompt commands can work.
+    pub fn has_prompt_marks(&self) -> bool {
+        self.shell.has_marks()
+    }
+
+    /// Scroll to the previous or the next prompt. Returns whether the view moved.
+    pub fn jump_to_prompt(&mut self, previous: bool) -> bool {
+        shell::jump_to_prompt(&mut self.term, previous)
+    }
+
+    /// Select the output of the latest command that printed something, and scroll to its
+    /// start. Returns whether there was one.
+    pub fn select_last_output(&mut self) -> bool {
+        let Some((start, end)) = shell::last_output(&self.term, self.shell.command_running())
+        else {
+            return false;
+        };
+        shell::scroll_line_to_top(&mut self.term, start.line);
+        self.start_selection_with(start, SelectionKind::Simple);
+        self.update_selection(end);
+        true
+    }
+
     fn reveal_current_match(&mut self) {
         if let Some(found) = self
             .search
@@ -366,11 +409,16 @@ const MAX_OSC52_BYTES: usize = 512 * 1024;
 #[derive(Default)]
 struct OscGuard {
     state: OscState,
+    /// The text of the OSC sequence being read.
+    payload: Vec<u8>,
 }
 
 enum OscStep {
     Bytes(Vec<u8>),
     Reset,
+    /// A complete OSC sequence the shell integration reads (7 or 133), after the bytes
+    /// that led up to it, so the cursor is where the shell was when it sent it.
+    Shell(Vec<u8>),
 }
 #[derive(Default)]
 enum OscState {
@@ -399,6 +447,11 @@ impl OscState {
     }
 }
 impl OscGuard {
+    fn start_osc(&mut self) -> OscState {
+        self.payload.clear();
+        OscState::osc()
+    }
+
     fn filter(&mut self, input: &[u8]) -> Vec<OscStep> {
         let mut output = Vec::with_capacity(input.len());
         let mut steps = Vec::new();
@@ -415,7 +468,7 @@ impl OscGuard {
                 OscState::Escape => {
                     output.push(byte);
                     match byte {
-                        b']' => OscState::osc(),
+                        b']' => self.start_osc(),
                         0x1b => OscState::Escape,
                         _ => OscState::Normal,
                     }
@@ -428,11 +481,22 @@ impl OscGuard {
                 } => {
                     if byte == 0x18 || byte == 0x1a || byte == 0x07 || (escaped && byte == b'\\') {
                         output.push(byte);
+                        // CAN and SUB cancel the sequence; the others end it.
+                        if byte != 0x18 && byte != 0x1a {
+                            let mut payload = std::mem::take(&mut self.payload);
+                            if byte == b'\\' {
+                                payload.pop();
+                            }
+                            if shell::is_shell_payload(&payload) {
+                                steps.push(OscStep::Bytes(std::mem::take(&mut output)));
+                                steps.push(OscStep::Shell(payload));
+                            }
+                        }
                         OscState::Normal
                     } else if escaped {
                         output.push(byte);
                         match byte {
-                            b']' => OscState::osc(),
+                            b']' => self.start_osc(),
                             0x1b => OscState::Escape,
                             _ => OscState::Normal,
                         }
@@ -446,6 +510,9 @@ impl OscGuard {
                         }
                     } else {
                         output.push(byte);
+                        if length < MAX_OSC_BYTES {
+                            self.payload.push(byte);
+                        }
                         let mut head = head;
                         if length < head.len() {
                             head[length] = byte;
