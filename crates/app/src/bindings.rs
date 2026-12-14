@@ -33,10 +33,14 @@ pub enum GlobalShortcut {
     ModeResize,
     FontIncrease,
     FontDecrease,
+    Find,
+    PromptPrevious,
+    PromptNext,
+    SelectOutput,
 }
 
 /// Every action with its configuration id.
-const IDS: [(GlobalShortcut, &str); 26] = [
+const IDS: [(GlobalShortcut, &str); 30] = [
     (GlobalShortcut::NewTab, "tab.new"),
     (GlobalShortcut::CloseTab, "tab.close"),
     (GlobalShortcut::RenameTab, "tab.rename"),
@@ -62,10 +66,36 @@ const IDS: [(GlobalShortcut, &str); 26] = [
     (GlobalShortcut::ModeResize, "mode.resize"),
     (GlobalShortcut::FontIncrease, "font.increase"),
     (GlobalShortcut::FontDecrease, "font.decrease"),
+    (GlobalShortcut::Find, "search.find"),
+    (GlobalShortcut::PromptPrevious, "prompt.previous"),
+    (GlobalShortcut::PromptNext, "prompt.next"),
+    (GlobalShortcut::SelectOutput, "output.select"),
     (GlobalShortcut::Settings, "settings"),
 ];
 
 impl GlobalShortcut {
+    /// Shortcuts that act on the panes of the active tab, which are hidden while the
+    /// settings are open.
+    pub fn is_pane_command(self) -> bool {
+        matches!(
+            self,
+            Self::SplitHorizontal
+                | Self::SplitVertical
+                | Self::ClosePane
+                | Self::NextPane
+                | Self::PreviousPane
+                | Self::MovePaneNext
+                | Self::MovePanePrevious
+                | Self::GrowPane
+                | Self::ShrinkPane
+                | Self::TogglePaneMaximize
+                | Self::PaneToNewTab
+                | Self::Find
+                | Self::PromptPrevious
+                | Self::PromptNext
+                | Self::SelectOutput
+        )
+    }
     #[cfg(test)]
     pub fn id(self) -> &'static str {
         IDS.iter()

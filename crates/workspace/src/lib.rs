@@ -9,6 +9,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub mod geometry;
+
 pub const VERSION: u32 = 1;
 const MAX_NODES: usize = 1024;
 const MAX_DEPTH: usize = 64;

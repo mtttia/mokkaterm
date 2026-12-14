@@ -72,6 +72,13 @@ pub struct General {
     pub scroll_on_input: bool,
     /// Open new tabs right after the current one instead of at the end.
     pub new_tab_after_current: bool,
+    /// Open new tabs and panes in the directory the focused pane reports (OSC 7).
+    pub inherit_directory: bool,
+    /// Mark a tab (and ask the system for attention when the window is in the
+    /// background) when a command that ran for a while finishes (OSC 133).
+    pub mark_long_commands: bool,
+    /// How long a command must run to count as long, in seconds.
+    pub long_command_seconds: u32,
 }
 impl Default for General {
     fn default() -> Self {
@@ -86,6 +93,9 @@ impl Default for General {
             bell_attention: true,
             scroll_on_input: true,
             new_tab_after_current: false,
+            inherit_directory: true,
+            mark_long_commands: true,
+            long_command_seconds: 10,
         }
     }
 }
@@ -310,6 +320,9 @@ impl Preferences {
             || !(0.5..=1.0).contains(&self.appearance.background_opacity)
         {
             bail!("background_opacity must be between 0.5 and 1.0");
+        }
+        if !(1..=86_400).contains(&self.general.long_command_seconds) {
+            bail!("long_command_seconds must be between 1 and 86400");
         }
         if self.terminal.scrollback > 10_000 {
             bail!("scrollback exceeds 10000 lines");

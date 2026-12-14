@@ -60,6 +60,8 @@ Il sito (landing page e documentazione in Markdown) è in [`website/`](website/R
 - Emulazione basata su `alacritty_terminal`: griglia a celle, sequenze ANSI/VT, colori a 16 e 256 colori e true color, cursore, wrapping, alternate screen e storico configurabile fino a 10.000 righe.
 - Supporto a testo UTF-8, caratteri combinanti e caratteri larghi; selezione automatica di un Nerd Font monospace installato, con fallback al font di sistema e famiglia configurabile.
 - Selezione del testo con il mouse: clic e trascinamento selezionano i caratteri, **doppio clic** una parola (trascinando si estende parola per parola), **triplo clic** una riga intera (copiata senza l'a capo finale, così incollarla non esegue il comando). Copia con `Cmd-C` (`Ctrl-Shift-C` su Linux), scorrimento dello storico e supporto ai principali eventi del mouse richiesti dalle applicazioni terminali. Con il mouse reporting attivo, la rotella viene inviata all’applicazione; tieni premuto `Shift` per selezionare il testo o scorrere lo storico del terminale. Nella schermata alternativa, quando è attivo alternate scroll, la rotella invia le frecce su e giù.
+- **Ricerca** nell'output e nello storico con `Cmd-F` (`Ctrl-Shift-F` su Linux): una barra in alto a destra nel pannello cerca mentre scrivi, evidenzia tutte le corrispondenze e distingue quella corrente. Il testo è cercato alla lettera; le maiuscole sono ignorate finché non ne scrivi una (smart case). `Invio` (o `Cmd-G`, `F3`) va alla corrispondenza più vecchia, `Shift-Invio` alla più recente, con ritorno all'inizio; la barra mostra la posizione (`3 of 12`) e `Esc` la chiude. Con del testo selezionato su una riga la ricerca parte da quello. Le corrispondenze si aggiornano mentre arriva nuovo output (fino a 10.000) e possono continuare su una riga a capo automatico.
+- **Link cliccabili:** `Cmd-clic` (`Ctrl-clic` su Linux) apre l'indirizzo sotto il puntatore, sia i link che un programma imposta con OSC 8 (`ls --hyperlink`, `gcc`, `git`…) sia gli indirizzi `http://`, `https://` e `mailto:` riconosciuti nel testo, anche quando vanno a capo. Tenendo premuto il tasto il link si sottolinea, il puntatore diventa una mano e in basso a sinistra compare l'indirizzo vero: il testo di un link OSC 8 può dire altro. Per sicurezza si aprono solo gli schemi `http`, `https` e `mailto`, fino a 4096 byte e senza spazi o caratteri di controllo; `file:`, `ssh:`, gestori di applicazioni e il resto non sono né sottolineati né cliccabili. Il clic non è inviato al programma, nemmeno se ha attivato il mouse.
 - Risposte del terminale a richieste di posizione del cursore, colori e dimensioni dell'area di testo; modalità application cursor, focus reporting e bracketed paste quando richieste dall'applicazione in esecuzione.
 - Tastiera: protocollo tastiera di kitty e `modifyOtherKeys` di xterm quando un programma li richiede, così combinazioni come `Shift-Invio`, `Ctrl-Invio` o `Ctrl-Tab` arrivano distinte ai programmi che le usano (Claude Code, Neovim, Helix, fish, vim). Altrimenti vale la codifica xterm classica: i modificatori su frecce e tasti funzione restano (`Ctrl-→` è `CSI 1;5C`), `Shift-Tab` è `CSI Z` e `Shift-Invio` resta un Invio, come negli altri terminali.
 - Su macOS il segnale terminale **BEL** richiede attenzione tramite l'icona nel Dock quando l'app è inattiva. Puoi provarlo con `printf '\a'`. Per ricevere il segnale alla fine di un'attività, il programma deve effettivamente inviare BEL: una notifica esterna, ad esempio quella configurata da Codex, non viene intercettata automaticamente.
@@ -74,6 +76,65 @@ Il sito (landing page e documentazione in Markdown) è in [`website/`](website/R
 - Le nuove tab si aggiungono in fondo alla barra, oppure subito dopo quella corrente con `new_tab_after_current`.
 
 La verifica dei processi è una fotografia dello stato al momento del controllo: può cambiare prima della chiusura. I comandi builtin possono non essere distinguibili da una shell inattiva e le shell non riconosciute vengono considerate da confermare.
+
+### Integrazione con la shell
+
+MokkaTerm legge due sequenze che la shell può emettere, e non tocca i tuoi file di configurazione: per attivarle aggiungi tu lo snippet qui sotto al file della tua shell.
+
+- **OSC 7** dice in quale directory si trova la shell. Con `inherit_directory` (acceso di default, pagina **General**) una nuova tab o un nuovo split si aprono nella directory del pannello a fuoco. Si usa solo se l'host indicato è questo computer (una shell collegata con `ssh` riporta il nome dell'altra macchina e viene ignorata) e la directory esiste; altrimenti la shell parte dove di solito. Se in `[shell]` hai configurato una directory, vale solo quando la shell non ha detto dove si trova.
+- **OSC 133** segna dove iniziano il prompt, il comando e il suo output, e come finisce il comando. Il segno sta nelle celle, quindi scorre, si riflette al ridimensionamento e sparisce con il testo nello storico. Ne derivano:
+  - **`Cmd-↑` / `Cmd-↓`** (`Ctrl-Shift-↑` / `↓` su Linux) per andare al prompt precedente o successivo; dopo l'ultimo si torna in fondo.
+  - **`Cmd-Shift-A`** (`Ctrl-Shift-A` su Linux) per selezionare l'output dell'ultimo comando che ha stampato qualcosa (anche mentre ancora gira); poi `Cmd-C` lo copia. Con `copy_on_select` si copia subito.
+  - **Segno sulla tab**: quando finisce un comando durato almeno `long_command_seconds` (10 di default) mentre non stai guardando quella tab, vicino al nome compare un pallino verde (riuscito) o rosso (uscita diversa da zero), e se la finestra è in secondo piano l'icona nel Dock richiama l'attenzione. Il pallino sparisce quando guardi la tab. Si spegne con `mark_long_commands` (pagina **General**).
+
+  Se la shell non segna i prompt, quelle scorciatoie mostrano per qualche secondo un avviso nel pannello. Per selezionare l'output serve anche l'inizio del comando (`C`); un comando che va a capo o occupa più righe è trattato come parte del prompt fino a quel momento.
+
+**zsh** (alla fine di `~/.zshrc`, dopo tema e framework: se ricostruiscono `PS1` dopo di te perdi il segno del prompt):
+
+```zsh
+__mokka_url_path() {
+  local i ch hex LC_CTYPE=C LC_COLLATE=C LC_ALL= LANG=
+  REPLY=
+  for ((i = 1; i <= ${#PWD}; ++i)); do
+    ch=$PWD[i]
+    if [[ $ch == [/._~A-Za-z0-9-] ]]; then REPLY+=$ch; else printf -v hex '%02X' "'$ch"; REPLY+=%$hex; fi
+  done
+}
+__mokka_precmd() {
+  local code=$?
+  __mokka_url_path
+  printf '\e]133;D;%s\a\e]7;file://%s%s\a' "$code" "$HOST" "$REPLY"
+  [[ $PS1 == *'133;A'* ]] || PS1=$'%{\e]133;A\a%}'$PS1$'%{\e]133;B\a%}'
+}
+__mokka_preexec() { printf '\e]133;C\a' }
+autoload -Uz add-zsh-hook
+add-zsh-hook precmd __mokka_precmd
+add-zsh-hook preexec __mokka_preexec
+```
+
+**bash** (in `~/.bashrc`; `PS0`, che segna l'inizio del comando, esiste da bash 4.4: il bash 3.2 di macOS non lo ha e le tab non ricevono il segno di fine comando, ma OSC 7, i salti tra prompt e le directory funzionano):
+
+```bash
+__mokka_url_path() {
+  local i c n LC_ALL=C
+  for ((i = 0; i < ${#PWD}; i++)); do
+    c=${PWD:i:1}
+    case $c in
+      [a-zA-Z0-9/._~-]) printf '%s' "$c" ;;
+      *) printf -v n '%d' "'$c"; printf '%%%02X' $((n & 255)) ;;
+    esac
+  done
+}
+__mokka_prompt() {
+  local code=$?
+  printf '\e]133;D;%s\a\e]7;file://%s%s\a' "$code" "$HOSTNAME" "$(__mokka_url_path)"
+}
+PROMPT_COMMAND="__mokka_prompt${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
+PS1='\[\e]133;A\a\]'$PS1'\[\e]133;B\a\]'
+PS0=$'\e]133;C\a'
+```
+
+Le altre shell vanno bene se emettono `ESC ] 133 ; A/B/C/D BEL` e `ESC ] 7 ; file://host/percorso BEL` (con il percorso in percent-encoding). I segni sono celle con un collegamento interno `mokkaterm:prompt`: non sono mai cliccabili e non compaiono nel testo copiato.
 
 ### Aspetto e controlli
 
@@ -184,6 +245,9 @@ La tabella riporta i valori predefiniti.
 | Sposta pannello | `Cmd-Option-Shift-←` / `→` | `Ctrl-Alt-Shift-←` / `→` |
 | Ridimensiona pannello | `Cmd-Option-↑` / `↓` | `Ctrl-Alt-↑` / `↓` |
 | Ingrandisci / riduci il font | `Cmd-+` / `Cmd--` | `Ctrl-Shift-+` / `Ctrl-Shift--` |
+| Cerca nell'output e nello storico | `Cmd-F` | `Ctrl-Shift-F` |
+| Prompt precedente / successivo | `Cmd-↑` / `Cmd-↓` | `Ctrl-Shift-↑` / `↓` |
+| Seleziona l'output dell'ultimo comando | `Cmd-Shift-A` | `Ctrl-Shift-A` |
 | Impostazioni | `Cmd-,` | `Ctrl-Shift-,` |
 | Scorri storico | `Shift-PageUp` / `Shift-PageDown` | `Shift-PageUp` / `Shift-PageDown` |
 | Sposta il cursore per parola | `Option-←` / `→` | `Alt-←` / `→` |
@@ -233,6 +297,9 @@ scrollback = 10000          # da 0 a 10000 righe
 # bell_attention = true          # rimbalzo del Dock sulla campanella
 # scroll_on_input = true         # torna al prompt quando scrivi o incolli
 # new_tab_after_current = false  # nuove tab accanto a quella corrente
+# inherit_directory = true       # nuove tab e split nella directory del pannello (OSC 7)
+# mark_long_commands = true      # pallino sulla tab a fine di un comando lungo (OSC 133)
+# long_command_seconds = 10      # da 1 a 86400: durata oltre la quale un comando è lungo
 
 # Temi personalizzati: l'id è in minuscolo, con cifre e '-', e non può coincidere con un tema predefinito.
 # Si possono usare come dark_palette / light_palette a seconda di `mode`.

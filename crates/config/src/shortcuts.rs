@@ -213,7 +213,7 @@ fn display_key(key: &str) -> String {
 #[derive(Debug, Clone, Copy)]
 pub struct ActionSpec {
     pub id: &'static str,
-    /// Group id: `tab`, `pane`, `mode` or `view`.
+    /// Group id: `tab`, `pane`, `search`, `shell`, `mode` or `view`.
     pub group: &'static str,
     pub mac: &'static [&'static str],
     pub other: &'static [&'static str],
@@ -234,6 +234,8 @@ macro_rules! action {
 
 pub const GROUP_TAB: &str = "tab";
 pub const GROUP_PANE: &str = "pane";
+pub const GROUP_SEARCH: &str = "search";
+pub const GROUP_SHELL: &str = "shell";
 pub const GROUP_MODE: &str = "mode";
 pub const GROUP_VIEW: &str = "view";
 
@@ -338,6 +340,25 @@ pub const ACTIONS: &[ActionSpec] = &[
         ["cmd+alt+down"],
         ["ctrl+alt+down"]
     ),
+    action!("search.find", GROUP_SEARCH, ["cmd+f"], ["ctrl+shift+f"]),
+    action!(
+        "prompt.previous",
+        GROUP_SHELL,
+        ["cmd+up"],
+        ["ctrl+shift+up"]
+    ),
+    action!(
+        "prompt.next",
+        GROUP_SHELL,
+        ["cmd+down"],
+        ["ctrl+shift+down"]
+    ),
+    action!(
+        "output.select",
+        GROUP_SHELL,
+        ["cmd+shift+a"],
+        ["ctrl+shift+a"]
+    ),
     action!("mode.tab", GROUP_MODE, ["alt+t"], ["alt+t"]),
     action!("mode.pane", GROUP_MODE, ["alt+p"], ["alt+p"]),
     action!("mode.resize", GROUP_MODE, ["alt+n"], ["alt+n"]),
@@ -367,6 +388,7 @@ pub const FIXED: &[(&str, &str, &str)] = &[
     ("paste", "⌘ V", "Ctrl + Shift + V"),
     ("scroll", "⇧ PageUp / PageDown", "Shift + PageUp / PageDown"),
     ("word", "⌥ ← / →", "Alt + ← / →"),
+    ("search_step", "Enter / ⇧ Enter", "Enter / Shift + Enter"),
     ("exit_menu", "Esc / Enter", "Esc / Enter"),
 ];
 
