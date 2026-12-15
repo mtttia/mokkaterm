@@ -375,6 +375,12 @@ pub const ACTIONS: &[ActionSpec] = &[
         ["ctrl+shift+-"]
     ),
     action!("settings", GROUP_VIEW, ["cmd+,"], ["ctrl+shift+,"]),
+    action!(
+        "palette.open",
+        GROUP_VIEW,
+        ["cmd+shift+p"],
+        ["ctrl+shift+p"]
+    ),
 ];
 
 pub fn action(id: &str) -> Option<&'static ActionSpec> {

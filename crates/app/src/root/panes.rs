@@ -32,7 +32,7 @@ impl Root {
                                 if view.preferences.general.scroll_on_input {
                                     view.terminal.scroll_to_bottom();
                                 }
-                                view.write(bytes);
+                                view.write_input(bytes);
                                 cx.notify();
                             });
                             return;
@@ -62,6 +62,26 @@ impl Root {
             window,
             move |root, _, event: &CommandFinished, window, cx| {
                 root.command_finished(pane, event, window, cx);
+            },
+        )
+        .detach();
+        cx.subscribe_in(
+            view,
+            window,
+            move |root, _, event: &AgentFinished, window, cx| {
+                root.attention(pane, Attention::AgentDone(event.0), window, cx);
+            },
+        )
+        .detach();
+        cx.subscribe_in(
+            view,
+            window,
+            move |root, _, event: &ProgramNotification, window, cx| {
+                let what = Attention::Program {
+                    title: event.title.clone(),
+                    body: event.body.clone(),
+                };
+                root.attention(pane, what, window, cx);
             },
         )
         .detach();

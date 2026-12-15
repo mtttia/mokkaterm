@@ -31,6 +31,11 @@ impl Root {
         if self.paste_dialog.is_some() {
             return;
         }
+        if self.palette.is_some() {
+            self.palette_key(event, window, cx);
+            cx.stop_propagation();
+            return;
+        }
         if self.settings && self.capture_shortcut(event, window, cx) {
             cx.stop_propagation();
             return;
@@ -176,7 +181,7 @@ impl Root {
     }
 
     /// Run a global shortcut. Tab-only shortcuts do nothing while the settings are open.
-    fn run_shortcut(
+    pub(crate) fn run_shortcut(
         &mut self,
         shortcut: GlobalShortcut,
         window: &mut Window,
@@ -186,6 +191,7 @@ impl Root {
             GlobalShortcut::NewTab => self.new_tab(window, cx),
             GlobalShortcut::CloseTab => self.close_tab(self.active, window, cx),
             GlobalShortcut::Settings => self.toggle_settings(window, cx),
+            GlobalShortcut::CommandPalette => self.open_palette(window, cx),
             GlobalShortcut::SplitHorizontal => self.split_pane(Axis::Horizontal, window, cx),
             GlobalShortcut::SplitVertical => self.split_pane(Axis::Vertical, window, cx),
             GlobalShortcut::ClosePane => self.close_pane(window, cx),

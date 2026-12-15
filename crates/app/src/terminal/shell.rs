@@ -61,8 +61,14 @@ impl View {
     /// Tell the pane's owner what the shell reported while processing output.
     pub(crate) fn emit_shell_events(&mut self, cx: &mut Context<Self>) {
         for event in self.terminal.take_shell_events() {
-            let ShellEvent::CommandFinished { exit, duration } = event;
-            cx.emit(CommandFinished { exit, duration });
+            match event {
+                ShellEvent::CommandFinished { exit, duration } => {
+                    cx.emit(CommandFinished { exit, duration })
+                }
+                ShellEvent::Notification { title, body } => {
+                    cx.emit(ProgramNotification { title, body })
+                }
+            }
         }
     }
 

@@ -11,7 +11,7 @@ Every push to `main` publishes a new stable release (`v0.2.0`, `v0.2.1`, …) on
 
 ## Steps
 
-1. Download `MokkaTerm-<version>-macos-arm64.dmg` from the latest release, open it and drag **MokkaTerm** into **Applications**. A `.zip` with the bare app is published too.
+1. Download `MokkaTerm-<version>-macos-arm64.dmg` from the latest release, open it and drag **MokkaTerm** onto the **Applications** folder shown in the installer window. A `.zip` with the bare app is published too.
 2. The app is **not signed or notarized**, so macOS blocks the first launch. Remove the quarantine attribute:
 
    ```sh

@@ -81,6 +81,15 @@ pub struct General {
     pub mark_long_commands: bool,
     /// How long a command must run to count as long, in seconds.
     pub long_command_seconds: u32,
+    /// Notice when Claude Code or Codex finishes a task, and when a program asks
+    /// for a desktop notification (OSC 9 / OSC 777). Off: nothing below applies.
+    pub agent_notifications: bool,
+    /// Make the Dock icon jump (macOS) while the window is in the background.
+    pub notify_dock: bool,
+    /// Send a system notification while the window is in the background.
+    pub notify_system: bool,
+    /// Highlight a tab that has a notification while another tab is shown.
+    pub notify_tab: bool,
 }
 /// What a tab that was never renamed is called.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -111,6 +120,10 @@ impl Default for General {
             tab_names: TabNames::Directory,
             mark_long_commands: true,
             long_command_seconds: 10,
+            agent_notifications: true,
+            notify_dock: true,
+            notify_system: true,
+            notify_tab: true,
         }
     }
 }
@@ -263,6 +276,29 @@ pub struct Appearance {
 #[serde(default, deny_unknown_fields)]
 pub struct Terminal {
     pub scrollback: usize,
+    /// What the Option (Alt) key does when it is held with another key.
+    #[serde(skip_serializing_if = "OptionAsAlt::is_default")]
+    pub option_as_alt: OptionAsAlt,
+}
+/// What Option (Alt) does with a key. Keyboard layouts such as the Italian one
+/// type `@`, `#`, `[` and `{` with Option; programs such as shells and editors
+/// read Option plus a letter as Meta (`ESC` then the letter).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum OptionAsAlt {
+    /// Option types the ASCII character the layout gives it (`@`, `#`, `[`, `{`, `~`…)
+    /// and acts as Meta otherwise (Option-b, Option-f, Option-.).
+    #[default]
+    Auto,
+    /// Option is always Meta: the layout's Option characters are never typed.
+    Always,
+    /// Option always types what the layout gives it (`∫`, `ß`, `€`…): no Meta key.
+    Never,
+}
+impl OptionAsAlt {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(default, deny_unknown_fields)]
@@ -303,7 +339,10 @@ impl Default for Appearance {
 }
 impl Default for Terminal {
     fn default() -> Self {
-        Self { scrollback: 10_000 }
+        Self {
+            scrollback: 10_000,
+            option_as_alt: OptionAsAlt::default(),
+        }
     }
 }
 impl Preferences {
@@ -449,6 +488,35 @@ impl Preferences {
             .map_err(|e| e.error)
             .with_context(|| format!("replacing {}", path.display()))?;
         Ok(())
+    }
+}
+/// Where a configuration file that cannot be used is put aside: next to it, with a
+/// `.broken` suffix (`.broken-2`, `.broken-3`… when that name is taken).
+fn aside_path(path: &Path) -> PathBuf {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "config.toml".into());
+    let mut candidate = path.with_file_name(format!("{name}.broken"));
+    let mut number = 2;
+    while candidate.exists() {
+        candidate = path.with_file_name(format!("{name}.broken-{number}"));
+        number += 1;
+    }
+    candidate
+}
+impl Preferences {
+    /// Restore the factory settings when the file at `path` cannot be loaded: the file is
+    /// moved aside (never deleted), so the next load finds no file and uses the defaults.
+    /// Returns where the old file went, `None` when there was none.
+    pub fn reset_file(path: &Path) -> Result<Option<PathBuf>> {
+        if !path.exists() {
+            return Ok(None);
+        }
+        let aside = aside_path(path);
+        fs::rename(path, &aside)
+            .with_context(|| format!("moving {} to {}", path.display(), aside.display()))?;
+        Ok(Some(aside))
     }
 }
 impl Shell {

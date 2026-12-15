@@ -36,6 +36,33 @@ pub enum ShellEvent {
         /// How long it ran, when the start (OSC 133;C) was seen too.
         duration: Option<Duration>,
     },
+    /// The program asked for a desktop notification (OSC 9 as iTerm2 and WezTerm read it,
+    /// or OSC 777 `notify`). The text is the program's own and untrusted: control
+    /// characters are dropped and it is cut to a short length.
+    Notification { title: Option<String>, body: String },
+}
+
+/// Longest title or body kept of a notification, in characters.
+const MAX_NOTIFICATION_CHARS: usize = 200;
+
+fn notification_text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes)
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_NOTIFICATION_CHARS)
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+/// `9;message` is a notification; `9;4;…` (progress), `9;9;…` (directory) and the other
+/// numbered sub-commands of ConEmu are not.
+fn is_osc9_notification(payload: &[u8]) -> bool {
+    let Some(rest) = payload.strip_prefix(b"9;") else {
+        return false;
+    };
+    let digits = rest.iter().take_while(|b| b.is_ascii_digit()).count();
+    !(digits > 0 && (digits == rest.len() || rest[digits] == b';'))
 }
 
 #[derive(Default)]
@@ -50,7 +77,10 @@ pub(crate) struct Shell {
 
 /// Whether `payload` (the text of an OSC sequence) is one the shell integration reads.
 pub(crate) fn is_shell_payload(payload: &[u8]) -> bool {
-    payload.starts_with(b"7;") || payload.starts_with(b"133;")
+    payload.starts_with(b"7;")
+        || payload.starts_with(b"133;")
+        || is_osc9_notification(payload)
+        || payload.starts_with(b"777;notify;")
 }
 
 impl Shell {
@@ -73,6 +103,24 @@ impl Shell {
     pub(crate) fn handle<T: EventListener>(&mut self, term: &mut Term<T>, payload: &[u8]) {
         if let Some(uri) = payload.strip_prefix(b"7;") {
             self.directory = parse_directory(uri);
+        } else if is_osc9_notification(payload) {
+            let body = notification_text(&payload[2..]);
+            if !body.is_empty() {
+                self.events
+                    .push(ShellEvent::Notification { title: None, body });
+            }
+        } else if let Some(text) = payload.strip_prefix(b"777;notify;") {
+            let mut fields = text.splitn(2, |b| *b == b';');
+            let title = fields.next().map(notification_text).unwrap_or_default();
+            let body = fields.next().map(notification_text).unwrap_or_default();
+            let (title, body) = if body.is_empty() {
+                (None, title)
+            } else {
+                (Some(title).filter(|t| !t.is_empty()), body)
+            };
+            if !body.is_empty() {
+                self.events.push(ShellEvent::Notification { title, body });
+            }
         } else if let Some(mark) = payload.strip_prefix(b"133;") {
             let mut fields = mark.split(|b| *b == b';');
             match fields.next() {

@@ -149,6 +149,7 @@ pub(crate) fn create_view(
             last_mouse: None,
             notice: None,
             title: None,
+            tracker: AgentTracker::default(),
         };
         v.resize(v.pane_bounds, cx);
         cx.observe_window_activation(window, |v, w, cx| v.focus_changed(w, cx))

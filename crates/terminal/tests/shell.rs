@@ -201,3 +201,56 @@ fn an_oversized_sequence_does_not_break_the_marks_after_it() {
     assert!(t.select_last_output());
     assert_eq!(selection(&t).as_deref(), Some("ok"));
 }
+
+#[test]
+fn programs_can_ask_for_a_notification() {
+    let mut t = terminal();
+    t.advance(b"\x1b]9;Build finished\x07");
+    t.advance(b"\x1b]777;notify;Codex;Task done\x1b\\");
+    // The text is the program's: control characters go and the length is bounded.
+    t.advance(b"\x1b]9;a\x01b\x07\x1b]777;notify;;only body\x07");
+    let long = format!("\x1b]9;{}\x07", "x".repeat(500));
+    t.advance(long.as_bytes());
+    let events = t.take_shell_events();
+    assert_eq!(
+        events[..4],
+        [
+            ShellEvent::Notification {
+                title: None,
+                body: "Build finished".into()
+            },
+            ShellEvent::Notification {
+                title: Some("Codex".into()),
+                body: "Task done".into()
+            },
+            ShellEvent::Notification {
+                title: None,
+                body: "ab".into()
+            },
+            ShellEvent::Notification {
+                title: None,
+                body: "only body".into()
+            },
+        ]
+    );
+    match &events[4] {
+        ShellEvent::Notification { body, .. } => assert_eq!(body.chars().count(), 200),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(events.len(), 5);
+}
+
+#[test]
+fn sequences_that_are_not_notifications_are_ignored() {
+    let mut t = terminal();
+    for ignored in [
+        &b"\x1b]9;4;1;50\x07"[..], // ConEmu progress
+        b"\x1b]9;9;/tmp\x07",      // ConEmu working directory
+        b"\x1b]9;\x07",            // nothing to say
+        b"\x1b]777;preexec\x07",   // other OSC 777 commands
+        b"\x1b]777;notify;;\x07",
+    ] {
+        t.advance(ignored);
+    }
+    assert!(t.take_shell_events().is_empty());
+}

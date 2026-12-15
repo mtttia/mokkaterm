@@ -37,10 +37,11 @@ pub enum GlobalShortcut {
     PromptPrevious,
     PromptNext,
     SelectOutput,
+    CommandPalette,
 }
 
 /// Every action with its configuration id.
-const IDS: [(GlobalShortcut, &str); 30] = [
+const IDS: [(GlobalShortcut, &str); 31] = [
     (GlobalShortcut::NewTab, "tab.new"),
     (GlobalShortcut::CloseTab, "tab.close"),
     (GlobalShortcut::RenameTab, "tab.rename"),
@@ -71,6 +72,7 @@ const IDS: [(GlobalShortcut, &str); 30] = [
     (GlobalShortcut::PromptNext, "prompt.next"),
     (GlobalShortcut::SelectOutput, "output.select"),
     (GlobalShortcut::Settings, "settings"),
+    (GlobalShortcut::CommandPalette, "palette.open"),
 ];
 
 impl GlobalShortcut {
@@ -102,6 +104,12 @@ impl GlobalShortcut {
             .find(|(action, _)| *action == self)
             .map(|(_, id)| *id)
             .unwrap_or_default()
+    }
+    /// Every shortcut with its configuration id and the group it is listed under.
+    pub fn catalog() -> impl Iterator<Item = (GlobalShortcut, &'static str, &'static str)> {
+        IDS.iter().filter_map(|(shortcut, id)| {
+            shortcuts::action(id).map(|spec| (*shortcut, *id, spec.group))
+        })
     }
     pub fn from_id(id: &str) -> Option<Self> {
         IDS.iter()

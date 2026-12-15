@@ -20,4 +20,8 @@ MokkaTerm draws the grid interpreted by the engine of Alacritty (`alacritty_term
 
 Commands are run by your shell or the system, not reimplemented: `ls`, `cd`, `git` and `ssh` work when available. Pane sessions run on a real PTY with job control, signals, resize and child processes. MokkaTerm is meant to work with Oh My Zsh, Oh My Posh, Starship, Powerlevel10k and Nerd Fonts when you have them installed.
 
-The direct child process is terminated and reaped when needed; complete handling of descendants and process groups is still incomplete.
+When a pane or tab closes, or the app quits, everything that belongs to the shell's session is ended: background jobs, programs that ignore the hangup and anything left running after the shell exited. They get `SIGHUP` (and `SIGCONT`, so stopped jobs see it), and whatever is still alive 0.6 seconds later gets `SIGKILL`. A process is only touched if it is in the shell's session or descends from the shell, and its start time is checked so a reused process id is never hit. A daemon that deliberately started its own session and is not a descendant is left alone.
+
+## Notifications from programs
+
+`OSC 9` (`ESC ] 9 ; message BEL`) and `OSC 777` (`ESC ] 777 ; notify ; title ; body BEL`) ask for a notification. They are shown as described in [Notifications](../../guides/settings/#notifications) when the pane is not the one you are looking at. Control characters are removed and the text is cut to 200 characters.

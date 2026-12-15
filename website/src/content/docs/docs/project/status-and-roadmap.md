@@ -16,7 +16,8 @@ MokkaTerm is an **experimental prototype**. Treat what follows as the honest sta
 ## Known limits
 
 - The app is **not signed or notarized**; see [Install](../../getting-started/install/).
-- Closing process groups that descend from a pane is incomplete.
+- Closing a pane ends everything in its session and the shell's descendants. A daemon that deliberately started its own session is left alone.
+- Finished Claude Code and Codex tasks are detected by watching the pane's processes and output, so it is a heuristic: a task that pauses its output for more than 3 seconds can be reported early.
 - Tabs, pane names and layout last for the session and are not restored after a restart. A serialisable workspace model exists in the code, but the interface does not expose workspace management yet.
 - The interface is English only.
 - Floating or stacked panes, detach/reattach and plugins are future work.

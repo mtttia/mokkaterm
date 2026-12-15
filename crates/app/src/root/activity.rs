@@ -19,8 +19,9 @@ impl Root {
         cx.spawn(async move |root, cx| {
             loop {
                 cx.background_executor().timer(ACTIVITY_INTERVAL).await;
-                let Ok(tabs) = root.update(cx, |root, cx| {
-                    root.tabs
+                let Ok((tabs, panes, watch_agents)) = root.update(cx, |root, cx| {
+                    let tabs = root
+                        .tabs
                         .iter()
                         .map(|tab| {
                             let shells: Vec<_> = tab
@@ -30,17 +31,42 @@ impl Root {
                                 .collect();
                             (tab.id, shells)
                         })
-                        .collect::<Vec<_>>()
+                        .collect::<Vec<_>>();
+                    let panes = root
+                        .tabs
+                        .iter()
+                        .flat_map(|tab| tab.panes.iter())
+                        .map(|(pane, view)| (*pane, view.read(cx).session.process_id()))
+                        .collect::<Vec<_>>();
+                    (tabs, panes, root.preferences.general.agent_notifications)
                 }) else {
                     return;
                 };
                 let (ids, shells): (Vec<u64>, Vec<_>) = tabs.into_iter().unzip();
-                let activity = cx
+                let (activity, agents) = cx
                     .background_executor()
-                    .spawn(async move { mokkaterm_pty::activity::tabs_activity(&shells) })
+                    .spawn(async move {
+                        let activity = mokkaterm_pty::activity::tabs_activity(&shells);
+                        // Looking for agents reads command lines: only when it is wanted.
+                        let agents = if watch_agents {
+                            let pids: Vec<_> = panes.iter().map(|(_, pid)| *pid).collect();
+                            let found = mokkaterm_pty::activity::shells_agents(&pids);
+                            panes
+                                .iter()
+                                .map(|(pane, _)| *pane)
+                                .zip(found)
+                                .collect::<Vec<_>>()
+                        } else {
+                            panes.iter().map(|(pane, _)| (*pane, None)).collect()
+                        };
+                        (activity, agents)
+                    })
                     .await;
                 if root
-                    .update(cx, |root, cx| root.apply_activity(&ids, &activity, cx))
+                    .update(cx, |root, cx| {
+                        root.apply_activity(&ids, &activity, cx);
+                        root.apply_agents(&agents, cx);
+                    })
                     .is_err()
                 {
                     return;

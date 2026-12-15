@@ -35,9 +35,22 @@ pub(crate) struct View {
     pub(crate) notice: Option<String>,
     /// The title the program set for the session (OSC 0 / 2).
     pub(crate) title: Option<String>,
+    /// Whether a coding agent runs here and has finished a task.
+    pub(crate) tracker: AgentTracker,
 }
 pub(crate) struct PasteRequested(pub(crate) String);
 impl gpui::EventEmitter<PasteRequested> for View {}
+
+/// A coding agent that was working in the pane finished a task.
+pub(crate) struct AgentFinished(pub(crate) mokkaterm_pty::activity::Agent);
+impl gpui::EventEmitter<AgentFinished> for View {}
+
+/// A program in the pane asked for a desktop notification (OSC 9 / OSC 777).
+pub(crate) struct ProgramNotification {
+    pub(crate) title: Option<String>,
+    pub(crate) body: String,
+}
+impl gpui::EventEmitter<ProgramNotification> for View {}
 
 pub(crate) struct SessionTerminated;
 impl gpui::EventEmitter<SessionTerminated> for View {}
@@ -59,6 +72,22 @@ impl View {
             application_cursor: mode.contains(TermMode::APP_CURSOR),
             kitty,
             modify_other_keys: self.terminal.modify_other_keys(),
+            option: self.preferences.terminal.option_as_alt,
+        }
+    }
+    /// Send what the user typed or pasted, as opposed to the terminal's own replies.
+    pub(crate) fn write_input(&mut self, b: Vec<u8>) {
+        self.tracker.input(std::time::Instant::now());
+        self.write(b);
+    }
+    /// The process poll saw `agent` (or none) in this pane.
+    pub(crate) fn agent_seen(
+        &mut self,
+        agent: Option<mokkaterm_pty::activity::Agent>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(done) = self.tracker.poll(std::time::Instant::now(), agent) {
+            cx.emit(AgentFinished(done));
         }
     }
     pub(crate) fn write(&mut self, b: Vec<u8>) {
@@ -122,7 +151,7 @@ impl View {
             if self.preferences.general.scroll_on_input {
                 self.terminal.scroll_to_bottom();
             }
-            self.write(bytes);
+            self.write_input(bytes);
             cx.notify();
         }
     }
@@ -331,6 +360,9 @@ impl View {
     pub(crate) fn output(&mut self, event: Output, cx: &mut Context<Self>) {
         match event {
             Output::Bytes(data) => {
+                if let Some(done) = self.tracker.output(std::time::Instant::now()) {
+                    cx.emit(AgentFinished(done));
+                }
                 let events = self.terminal.advance(&data);
                 self.search_output_changed(cx);
                 self.refresh_hover_link(cx);

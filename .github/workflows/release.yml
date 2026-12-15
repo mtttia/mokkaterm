@@ -69,6 +69,10 @@ jobs:
           MOKKATERM_VERSION: ${{ steps.version.outputs.version }}
         run: cargo build --release --locked -p mokkaterm
 
+      - name: Install dmgbuild
+        # Lays out the installer window (background, icon positions) without the Finder.
+        run: python3 -m pip install --user dmgbuild && echo "$(python3 -m site --user-base)/bin" >> "$GITHUB_PATH"
+
       - name: Package
         run: scripts/package-macos.sh "${{ steps.version.outputs.version }}"
 

@@ -5,6 +5,7 @@ use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system}
 use std::io::{Read, Write};
 
 pub mod activity;
+pub mod tree;
 
 /// Owns the PTY master and its directly spawned child.
 pub struct PtySession {
@@ -54,8 +55,12 @@ impl PtySession {
 
 impl Drop for PtySession {
     fn drop(&mut self) {
-        // Reap the direct child even when the session is abandoned. Descendant and
-        // foreground process-group shutdown still needs a platform-specific policy.
+        // End what the shell left running (background jobs, programs that ignore the
+        // hang-up) before the shell itself, then reap the direct child even when the
+        // session is abandoned. The shell may already be gone: its session is not.
+        if let Some(pid) = self.child.process_id() {
+            tree::terminate_session(pid);
+        }
         if !matches!(self.child.try_wait(), Ok(Some(_))) {
             let _ = self.child.kill();
             let _ = self.child.wait();
