@@ -93,10 +93,12 @@ impl Root {
                 }
                 NameEdit::Confirmed => {
                     let name = name.trim().to_owned();
+                    let names = self.preferences.general.tab_names;
                     if !name.is_empty()
-                        && let Some(tab) = self.tabs.get_mut(self.active)
+                        && let Some(tab) = self.tabs.get(self.active)
+                        && name != tab.label(names, cx)
                     {
-                        tab.name = name;
+                        self.tabs[self.active].name = Some(name);
                     }
                     self.rename_tab = None;
                     self.focus_active(window, cx);
@@ -229,7 +231,7 @@ impl Root {
             }
             GlobalShortcut::RenameTab if !self.settings => {
                 if let Some(tab) = self.tabs.get(self.active) {
-                    self.rename_tab = Some(tab.name.clone());
+                    self.rename_tab = Some(tab.label(self.preferences.general.tab_names, cx));
                     self.focus.focus(window);
                     cx.notify();
                 }

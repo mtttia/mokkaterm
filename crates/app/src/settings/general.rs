@@ -132,6 +132,42 @@ impl Root {
         row.into_any_element()
     }
 
+    /// The choice of what tabs that were never renamed are called.
+    fn tab_names_row(&self, c: Chrome, cx: &mut Context<Self>) -> AnyElement {
+        use mokkaterm_config::TabNames;
+        let mut options = segmented(c);
+        for (id, label, value) in [
+            (
+                "tab-names-number",
+                t("general.tab_names.by_number"),
+                TabNames::Number,
+            ),
+            (
+                "tab-names-directory",
+                t("general.tab_names.by_directory"),
+                TabNames::Directory,
+            ),
+            (
+                "tab-names-title",
+                t("general.tab_names.by_title"),
+                TabNames::Title,
+            ),
+        ] {
+            let active = self.preferences.general.tab_names == value;
+            options = options.child(segment(id, label, active, c).on_click(cx.listener(
+                move |root, _, window, cx| root.set_general(window, cx, |g| g.tab_names = value),
+            )));
+        }
+        setting_row(
+            t("general.tab_names.title"),
+            t("general.tab_names.help"),
+            options,
+            false,
+            c,
+        )
+        .into_any_element()
+    }
+
     pub(crate) fn render_general_page(&mut self, c: Chrome, cx: &mut Context<Self>) -> Div {
         let g = self.preferences.general.clone();
         let closing = vec![
@@ -238,6 +274,7 @@ impl Root {
                 c,
                 cx,
             ),
+            self.tab_names_row(c, cx),
             self.flag_row(
                 "flag-new-tab-after",
                 t("general.new_tab_after.title"),

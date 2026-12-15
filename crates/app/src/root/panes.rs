@@ -229,8 +229,20 @@ impl Root {
             ModeAction::CloseTab => self.close_tab(self.active, window, cx),
             ModeAction::RenameTab => {
                 if let Some(tab) = self.tabs.get(self.active) {
-                    self.rename_tab = Some(tab.name.clone());
+                    self.rename_tab = Some(tab.label(self.preferences.general.tab_names, cx));
                     self.focus.focus(window);
+                    cx.notify();
+                }
+            }
+            ModeAction::ResetTabName => {
+                if let Some(tab) = self.tabs.get_mut(self.active) {
+                    tab.name = None;
+                    cx.notify();
+                }
+            }
+            ModeAction::ResetPaneName => {
+                if let Some(tab) = self.tabs.get_mut(self.active) {
+                    tab.pane_names.remove(&tab.focused);
                     cx.notify();
                 }
             }
@@ -524,7 +536,8 @@ impl Root {
         self.next_tab_number += 1;
         self.tabs.push(Tab {
             id,
-            name: tr("tab.default_name", &[("number", &number.to_string())]),
+            name: None,
+            number,
             layout: Layout::Pane {
                 pane_id: pane,
                 session_id: SessionId(pane.0),

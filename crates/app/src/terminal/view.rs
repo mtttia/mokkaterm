@@ -33,6 +33,8 @@ pub(crate) struct View {
     pub(crate) last_mouse: Option<gpui::Point<gpui::Pixels>>,
     /// A short message shown in the corner of the pane for a few seconds.
     pub(crate) notice: Option<String>,
+    /// The title the program set for the session (OSC 0 / 2).
+    pub(crate) title: Option<String>,
 }
 pub(crate) struct PasteRequested(pub(crate) String);
 impl gpui::EventEmitter<PasteRequested> for View {}
@@ -338,6 +340,8 @@ impl View {
                         Event::Bell if self.preferences.general.bell_attention => {
                             request_bell_attention()
                         }
+                        Event::Title(title) => self.title = clean_title(&title),
+                        Event::ResetTitle => self.title = None,
                         Event::PtyWrite(s) => self.write(s.into_bytes()),
                         Event::ClipboardStore(kind, text) => self.store_clipboard(kind, text, cx),
                         Event::ColorRequest(index, format) => {

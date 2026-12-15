@@ -272,3 +272,20 @@ fn font_zoom_shortcuts_and_resize_menu_keys() {
     assert_eq!(stepped_font_size(MAX_FONT_SIZE, FONT_STEP), MAX_FONT_SIZE);
     assert_eq!(stepped_font_size(MIN_FONT_SIZE, -FONT_STEP), MIN_FONT_SIZE);
 }
+
+#[test]
+fn e_resets_the_name_in_the_tab_and_pane_menus_only() {
+    let key = gpui::Keystroke {
+        key: "e".into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        mode_action(CommandMode::Tab, &key),
+        Some(ModeAction::ResetTabName)
+    );
+    assert_eq!(
+        mode_action(CommandMode::Pane, &key),
+        Some(ModeAction::ResetPaneName)
+    );
+    assert_eq!(mode_action(CommandMode::Resize, &key), None);
+}

@@ -40,3 +40,35 @@ fn only_an_existing_local_directory_is_inherited() {
     assert_eq!(local_directory(&report("", "/etc/hosts"), "my-mac"), None);
     assert_eq!(local_directory(&report("", "relative/dir"), "my-mac"), None);
 }
+
+#[test]
+fn a_tab_is_named_after_the_last_part_of_the_directory() {
+    assert_eq!(
+        directory_label("/Users/me/projects/app", None).as_deref(),
+        Some("app")
+    );
+    assert_eq!(
+        directory_label("/Users/me/projects/app/", None).as_deref(),
+        Some("app")
+    );
+    assert_eq!(directory_label("/", None).as_deref(), Some("/"));
+    assert_eq!(directory_label("", None), None);
+    assert_eq!(
+        directory_label("/Users/me", Some("/Users/me/")).as_deref(),
+        Some("~")
+    );
+    assert_eq!(
+        directory_label("/Users/me/me", Some("/Users/me")).as_deref(),
+        Some("me")
+    );
+}
+
+#[test]
+fn a_session_title_is_cleaned_before_it_names_a_tab() {
+    assert_eq!(
+        clean_title("  vim \x1b[31m notes.txt\n").as_deref(),
+        Some("vim [31m notes.txt")
+    );
+    assert_eq!(clean_title(" \t "), None);
+    assert_eq!(clean_title(&"x".repeat(500)).unwrap().chars().count(), 128);
+}

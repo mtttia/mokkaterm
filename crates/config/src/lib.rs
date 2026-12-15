@@ -74,11 +74,25 @@ pub struct General {
     pub new_tab_after_current: bool,
     /// Open new tabs and panes in the directory the focused pane reports (OSC 7).
     pub inherit_directory: bool,
+    /// What a tab shows until it is renamed.
+    pub tab_names: TabNames,
     /// Mark a tab (and ask the system for attention when the window is in the
     /// background) when a command that ran for a while finishes (OSC 133).
     pub mark_long_commands: bool,
     /// How long a command must run to count as long, in seconds.
     pub long_command_seconds: u32,
+}
+/// What a tab that was never renamed is called.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum TabNames {
+    /// "Terminal 3": the tab's number.
+    Number,
+    /// The name of the directory the focused pane is in.
+    #[default]
+    Directory,
+    /// The title the program in the focused pane set (OSC 0 / 2).
+    Title,
 }
 impl Default for General {
     fn default() -> Self {
@@ -94,6 +108,7 @@ impl Default for General {
             scroll_on_input: true,
             new_tab_after_current: false,
             inherit_directory: true,
+            tab_names: TabNames::Directory,
             mark_long_commands: true,
             long_command_seconds: 10,
         }

@@ -112,9 +112,11 @@ impl Root {
                                     })
                                     .when_some(finished, |label, ok| label.child(finished_mark(ok)))
                                     .child(if index == self.active {
-                                        self.rename_tab.clone().unwrap_or_else(|| tab.name.clone())
+                                        self.rename_tab.clone().unwrap_or_else(|| {
+                                            tab.label(self.preferences.general.tab_names, cx)
+                                        })
                                     } else {
-                                        tab.name.clone()
+                                        tab.label(self.preferences.general.tab_names, cx)
                                     })
                                     .on_click(cx.listener(move |root, _, window, cx| {
                                         root.select_tab(index, window, cx)

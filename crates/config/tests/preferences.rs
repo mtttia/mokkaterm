@@ -367,3 +367,20 @@ fn close_and_quit_confirmation_follow_the_flags() {
     general.confirm_quit_running = false;
     assert!(!general.confirms_quit(Some(true)));
 }
+
+#[test]
+fn tab_names_default_to_the_directory_and_round_trip() -> anyhow::Result<()> {
+    use mokkaterm_config::TabNames;
+    assert_eq!(
+        Preferences::default().general.tab_names,
+        TabNames::Directory
+    );
+    let prefs = Preferences::parse("[general]\ntab_names = \"title\"\n")?;
+    assert_eq!(prefs.general.tab_names, TabNames::Title);
+    let path =
+        std::env::temp_dir().join(format!("mokkaterm-tab-names-{}.toml", std::process::id()));
+    prefs.save(&path)?;
+    assert_eq!(Preferences::load(&path)?.general.tab_names, TabNames::Title);
+    let _ = std::fs::remove_file(&path);
+    Ok(())
+}
