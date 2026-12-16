@@ -32,7 +32,7 @@ impl Root {
                                 if view.preferences.general.scroll_on_input {
                                     view.terminal.scroll_to_bottom();
                                 }
-                                view.write(bytes);
+                                view.write_input(bytes);
                                 cx.notify();
                             });
                             return;
@@ -62,6 +62,26 @@ impl Root {
             window,
             move |root, _, event: &CommandFinished, window, cx| {
                 root.command_finished(pane, event, window, cx);
+            },
+        )
+        .detach();
+        cx.subscribe_in(
+            view,
+            window,
+            move |root, _, event: &AgentFinished, window, cx| {
+                root.attention(pane, Attention::AgentDone(event.0), window, cx);
+            },
+        )
+        .detach();
+        cx.subscribe_in(
+            view,
+            window,
+            move |root, _, event: &ProgramNotification, window, cx| {
+                let what = Attention::Program {
+                    title: event.title.clone(),
+                    body: event.body.clone(),
+                };
+                root.attention(pane, what, window, cx);
             },
         )
         .detach();
@@ -229,8 +249,20 @@ impl Root {
             ModeAction::CloseTab => self.close_tab(self.active, window, cx),
             ModeAction::RenameTab => {
                 if let Some(tab) = self.tabs.get(self.active) {
-                    self.rename_tab = Some(tab.name.clone());
+                    self.rename_tab = Some(tab.label(self.preferences.general.tab_names, cx));
                     self.focus.focus(window);
+                    cx.notify();
+                }
+            }
+            ModeAction::ResetTabName => {
+                if let Some(tab) = self.tabs.get_mut(self.active) {
+                    tab.name = None;
+                    cx.notify();
+                }
+            }
+            ModeAction::ResetPaneName => {
+                if let Some(tab) = self.tabs.get_mut(self.active) {
+                    tab.pane_names.remove(&tab.focused);
                     cx.notify();
                 }
             }
@@ -524,7 +556,8 @@ impl Root {
         self.next_tab_number += 1;
         self.tabs.push(Tab {
             id,
-            name: tr("tab.default_name", &[("number", &number.to_string())]),
+            name: None,
+            number,
             layout: Layout::Pane {
                 pane_id: pane,
                 session_id: SessionId(pane.0),

@@ -755,3 +755,129 @@ fn tab_activity_is_unknown_when_process_information_is_missing() {
     assert_eq!(tab_activity(&[None]), Activity::Unknown);
     assert_eq!(tab_activity(&[Some(u32::MAX)]), Activity::Unknown);
 }
+
+/// Whether a process with this id still exists (a zombie counts).
+fn exists(pid: i32) -> bool {
+    // SAFETY: signal 0 only checks that the process can be signalled.
+    unsafe { libc::kill(pid, 0) == 0 }
+}
+
+/// Start `script` on a PTY and read the process id it prints on its first line.
+fn spawn_printing_pid(script: &str) -> anyhow::Result<(PtySession, i32)> {
+    let mut command = CommandBuilder::new("/bin/sh");
+    command.args(["-c", script]);
+    let session = PtySession::spawn(command, PtySize::default())?;
+    let mut reader = session.reader()?;
+    let (tx, rx) = mpsc::channel();
+    // Like the application, keep reading until the end: on macOS a shell cannot finish
+    // exiting while its output is not being read.
+    thread::spawn(move || {
+        let mut text = String::new();
+        let mut sent = false;
+        let mut buf = [0; 256];
+        while let Ok(n) = reader.read(&mut buf) {
+            if n == 0 {
+                break;
+            }
+            if !sent {
+                text.push_str(&String::from_utf8_lossy(&buf[..n]));
+                if text.contains('\n') {
+                    sent = true;
+                    let _ = tx.send(text.clone());
+                }
+            }
+        }
+    });
+    let text = rx.recv_timeout(Duration::from_secs(5))?;
+    let pid = text.trim().parse::<i32>()?;
+    assert!(exists(pid), "the background job should be running");
+    Ok((session, pid))
+}
+
+fn wait_gone(pid: i32, what: &str) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while exists(pid) {
+        assert!(
+            Instant::now() < deadline,
+            "{what} (pid {pid}) is still running"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn closing_a_session_ends_background_jobs() -> anyhow::Result<()> {
+    let (session, job) = spawn_printing_pid("sleep 300 & echo $!; wait")?;
+    drop(session);
+    wait_gone(job, "the background job");
+    Ok(())
+}
+
+#[test]
+fn closing_a_session_kills_programs_that_ignore_the_hangup() -> anyhow::Result<()> {
+    let (session, job) = spawn_printing_pid("nohup sleep 300 >/dev/null 2>&1 & echo $!; wait")?;
+    drop(session);
+    wait_gone(job, "the nohup job");
+    Ok(())
+}
+
+#[test]
+fn jobs_left_behind_by_an_exited_shell_are_ended_too() -> anyhow::Result<()> {
+    // The shell exits at once. With job control its job has a process group of its own, which
+    // the kernel does not hang up when the session leader exits: an orphan of the session.
+    let (mut session, job) = spawn_printing_pid("set -m; sleep 300 >/dev/null 2>&1 & echo $!")?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while session.try_wait()?.is_none() {
+        assert!(Instant::now() < deadline, "the shell did not exit");
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(exists(job), "the orphan outlives its shell");
+    drop(session);
+    wait_gone(job, "the orphaned job");
+    Ok(())
+}
+
+#[test]
+fn processes_of_other_sessions_are_left_alone() -> anyhow::Result<()> {
+    // `setsid` starts its own session, as a daemon would; the job is not a descendant of
+    // the shell by the time it runs, so closing the session must not touch it.
+    let mut daemon = std::process::Command::new("/bin/sh")
+        .args(["-c", "exec sleep 300"])
+        .spawn()?;
+    let (session, _job) = spawn_printing_pid("sleep 300 & echo $!; wait")?;
+    drop(session);
+    assert!(
+        daemon.try_wait()?.is_none(),
+        "an unrelated process was ended"
+    );
+    daemon.kill()?;
+    daemon.wait()?;
+    Ok(())
+}
+
+#[test]
+fn an_agent_running_in_a_shell_is_found() -> anyhow::Result<()> {
+    use mokkaterm_pty::activity::{Agent, shells_agents};
+    // A program called `claude` (a copy of `sleep`, as the native binary is a program of
+    // that name) started by a shell, and a shell with nothing of the kind.
+    let dir = tempfile::tempdir()?;
+    let program = dir.path().join("claude");
+    std::fs::copy("/bin/sleep", &program)?;
+    // A copy of a system program has lost its signature, which macOS requires to run it.
+    if cfg!(target_os = "macos") {
+        let status = std::process::Command::new("codesign")
+            .args(["--force", "--sign", "-"])
+            .arg(&program)
+            .output()?
+            .status;
+        assert!(status.success(), "codesign failed");
+    }
+    let script = format!("{} 300 & echo $!; wait", program.display());
+    let (agent_shell, _job) = spawn_printing_pid(&script)?;
+    let (plain_shell, _other) = spawn_printing_pid("sleep 300 & echo $!; wait")?;
+    let found = shells_agents(&[agent_shell.process_id(), plain_shell.process_id(), None]);
+    assert_eq!(found, vec![Some(Agent::Claude), None, None]);
+    drop(agent_shell);
+    drop(plain_shell);
+    Ok(())
+}

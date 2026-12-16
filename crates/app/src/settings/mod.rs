@@ -14,7 +14,7 @@ mod widgets;
 
 pub(crate) use widgets::*;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SettingsPage {
     General,
     Appearance,
@@ -48,8 +48,8 @@ pub(crate) struct SettingsState {
     pub(crate) theme_editor: Option<ThemeEditor>,
     color_drag: Option<ColorDrag>,
     search: Entity<InputState>,
-    capturing: Option<&'static str>,
-    message: Option<String>,
+    pub(crate) capturing: Option<&'static str>,
+    pub(crate) message: Option<String>,
     font_input: Entity<InputState>,
     shell_program: Entity<InputState>,
     shell_args: Entity<InputState>,

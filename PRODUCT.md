@@ -33,7 +33,7 @@ Daily use in a terminal on macOS 13+ on Apple Silicon. Releases are published au
 - 13 built-in themes (7 dark, 6 light) plus a theme editor; adjustable background opacity (50–100%); configurable shortcuts.
 - Paste confirmation dialog: control characters stripped, 64 KiB limit.
 - Signed update checks (minisign); no telemetry.
-- Real platform support today: macOS on Apple Silicon only (Linux builds from source, untested; Windows not in scope). Not signed or notarized. Descendant-process-group cleanup is incomplete. Tabs and layout are not restored after restart.
+- Real platform support today: macOS on Apple Silicon only (Linux builds from source, untested; Windows not in scope). Not signed or notarized. Closing a tab or pane ends the whole session's processes (SIGHUP, then SIGKILL after 0.6 s), not only the shell. Tabs and layout are not restored after restart.
 - Roadmap (not shipped, must be labelled as such): plugins, then Linux and Windows polish.
 - The license is not stated in the repository: do not claim one.
 

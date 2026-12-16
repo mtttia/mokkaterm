@@ -39,7 +39,7 @@ impl Root {
                 if view.preferences.general.scroll_on_input {
                     view.terminal.scroll_to_bottom();
                 }
-                view.write(bytes);
+                view.write_input(bytes);
                 cx.notify();
             });
             self.close_paste_dialog(window, cx);

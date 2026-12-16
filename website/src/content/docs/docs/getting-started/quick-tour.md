@@ -20,8 +20,8 @@ On launch MokkaTerm opens your **login shell** in one tab. It respects your `PAT
 | `Cmd-,` | Open settings |
 | `Cmd-+` / `Cmd--` | Change the font size |
 
-The bottom bar always shows what is available: **TAB**, **PANE** and **RESIZE** are keyboard modes you can also click. Read [Keyboard modes](../../guides/keyboard-modes/) next.
+The bottom bar always shows what is available: **TAB**, **PANE** and **RESIZE** are keyboard modes you can also click. Press `Cmd-Shift-P` for the [command palette](../../guides/command-palette/), which finds every command and setting. Read [Keyboard modes](../../guides/keyboard-modes/) next.
 
 ## Make it yours
 
-[Settings](../../guides/settings/) has five pages: **General** (confirmations, pasting, clipboard, bell), **Appearance** (13 built-in themes and the [theme editor](../../guides/themes/)), **Terminal** (font, scrollback, shell), **Shortcuts** and **About**. Everything in it is also in a single TOML file: [Configuration](../../reference/configuration/).
+[Settings](../../guides/settings/) has five pages: **General** (confirmations, pasting, clipboard, bell, notifications), **Appearance** (13 built-in themes and the [theme editor](../../guides/themes/)), **Terminal** (font, scrollback, Option key, shell), **Shortcuts** and **About**. Everything in it is also in a single TOML file: [Configuration](../../reference/configuration/).

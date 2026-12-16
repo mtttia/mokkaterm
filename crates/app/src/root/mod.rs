@@ -1,7 +1,10 @@
 use crate::*;
 
 mod activity;
+mod attention;
+mod config_reset;
 mod keys;
+mod palette;
 mod panes;
 mod paste;
 mod prefs;
@@ -10,6 +13,8 @@ mod shell;
 mod tabs;
 
 pub(crate) use activity::*;
+pub(crate) use attention::*;
+pub(crate) use palette::CommandPalette;
 pub(crate) use paste::*;
 
 pub(crate) struct Root {
@@ -23,6 +28,8 @@ pub(crate) struct Root {
     pub(crate) ui: SettingsState,
     pub(crate) bindings: std::rc::Rc<Bindings>,
     pub(crate) paste_dialog: Option<PasteDialog>,
+    /// The command palette, while it is open.
+    pub(crate) palette: Option<CommandPalette>,
     pub(crate) opacity_drag: Option<gpui::Bounds<gpui::Pixels>>,
     pub(crate) opacity_focused: bool,
     pub(crate) rename_tab: Option<String>,
@@ -49,4 +56,11 @@ pub(crate) struct Root {
     /// whether it succeeded. The mark goes away when the tab is looked at.
     pub(crate) finished_tabs: std::collections::HashMap<u64, bool>,
     pub(crate) activity_checks: u64,
+    /// Tabs with a notification (an agent finished, a program asked for attention) that
+    /// the user has not looked at yet.
+    pub(crate) notified_tabs: std::collections::HashSet<u64>,
+    /// When the last alert went out, so that a program that floods notifications is heard once.
+    pub(crate) last_alert: Option<std::time::Instant>,
+    /// Why the configuration file could not be used at start-up, until it is reset.
+    pub(crate) config_problem: Option<String>,
 }

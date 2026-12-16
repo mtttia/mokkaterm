@@ -1,5 +1,9 @@
 //! Keystroke encoding for the PTY.
 //!
+//! Option (Alt) is Meta for the program unless the layout gives it a character: an
+//! Italian keyboard types `@` with Option-ò, which must reach the shell as `@`, not as
+//! `ESC @`. See [`OptionAsAlt`] for the policy.
+//!
 //! Three encodings, chosen by what the program in the pane asked for:
 //! - the kitty keyboard protocol (`CSI > flags u`), tracked by
 //!   `alacritty_terminal`: every combination gets its own sequence, such as
@@ -8,6 +12,8 @@
 //!   combinations the legacy encoding cannot tell apart;
 //! - the legacy xterm encoding, used by shells: modifiers on cursor and
 //!   function keys are kept (`CSI 1;5C` for Ctrl-Right), Enter stays `\r`.
+
+pub(crate) use mokkaterm_config::OptionAsAlt;
 
 /// What the program in the pane asked for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -18,6 +24,8 @@ pub(crate) struct KeyModes {
     pub(crate) kitty: u8,
     /// xterm `modifyOtherKeys` level: 0 off, 1 or 2.
     pub(crate) modify_other_keys: u8,
+    /// What Option (Alt) does when the layout gives it a character.
+    pub(crate) option: OptionAsAlt,
 }
 
 const DISAMBIGUATE: u8 = 1;
@@ -188,9 +196,43 @@ fn control_char(base: char) -> Option<u8> {
     }
 }
 
+/// The key press as the character Option composed, when it should be typed as such
+/// rather than sent as Meta: Option (and no Ctrl or Cmd) with a character key whose
+/// layout gave it text other than the key itself. Shift took part in the composition
+/// (Option-Shift-è is `{`), so it is dropped along with Option.
+fn composed(k: &gpui::Keystroke, policy: OptionAsAlt) -> Option<gpui::Keystroke> {
+    let m = &k.modifiers;
+    if !m.alt || m.control || m.platform || policy == OptionAsAlt::Always {
+        return None;
+    }
+    let text = k.key_char.as_deref().filter(|t| !t.is_empty())?;
+    // Only character keys compose: Enter, arrows and the like keep their meaning.
+    let Some(Key::Text { base }) = classify(&k.key) else {
+        return None;
+    };
+    let mut chars = text.chars();
+    let (first, rest) = (chars.next()?, chars.next());
+    if text.chars().any(char::is_control) || first.to_lowercase().eq(base.to_lowercase()) {
+        return None;
+    }
+    // Auto: the printable ASCII characters (`@ # [ ] { } ~ \ |`) are typed, the
+    // rest (`∫`, `ß`, `€`) leaves Option as Meta so Option-b and Option-f keep working.
+    if policy == OptionAsAlt::Auto && !(rest.is_none() && first.is_ascii_graphic()) {
+        return None;
+    }
+    let mut keystroke = k.clone();
+    keystroke.key = text.to_owned();
+    keystroke.modifiers.alt = false;
+    keystroke.modifiers.shift = false;
+    Some(keystroke)
+}
+
 /// Bytes for a key press, or `None` when the key sends nothing (Cmd chords
 /// belong to the application, modifier keys alone produce no input).
 pub(crate) fn encode(k: &gpui::Keystroke, held: bool, modes: KeyModes) -> Option<Vec<u8>> {
+    if let Some(typed) = composed(k, modes.option) {
+        return encode(&typed, held, modes);
+    }
     let m = &k.modifiers;
     if m.platform {
         return None;
@@ -317,7 +359,15 @@ pub(crate) fn encode(k: &gpui::Keystroke, held: bool, modes: KeyModes) -> Option
             {
                 return Some(alt_prefix(char::from(byte).to_string()));
             }
-            let text = text.unwrap_or_else(|| base.to_string());
+            // Meta sends the key itself (`ESC b`), not what Option composed from it (`∫`).
+            let text = if m.alt {
+                match (m.shift, base.is_alphabetic()) {
+                    (true, true) => base.to_uppercase().collect(),
+                    _ => base.to_string(),
+                }
+            } else {
+                text.unwrap_or_else(|| base.to_string())
+            };
             Some(alt_prefix(text))
         }
     }
@@ -346,6 +396,7 @@ mod tests {
         application_cursor: false,
         kitty: 0,
         modify_other_keys: 0,
+        option: OptionAsAlt::Auto,
     };
     fn kitty(flags: u8) -> KeyModes {
         KeyModes {
@@ -433,6 +484,63 @@ mod tests {
         };
         assert_eq!(enc(&key("up", None, ""), app), "\x1bOA");
         assert_eq!(enc(&key("up", None, "c"), app), "\x1b[1;5A");
+    }
+
+    #[test]
+    fn option_types_the_ascii_characters_of_the_layout() {
+        // Italian layout: Option-ò is `@`, Option-à `#`, Option-è `[`, Option-+ `]`,
+        // and Option-Shift-è `{`. GPUI reports the key of the layout and the text.
+        for (key, text, mods) in [
+            ("ò", "@", "a"),
+            ("à", "#", "a"),
+            ("è", "[", "a"),
+            ("+", "]", "a"),
+            ("é", "{", "as"),
+            ("5", "~", "a"),
+        ] {
+            assert_eq!(enc(&key_for(key, text, mods), LEGACY), text, "{key}");
+            // The same in the protocols that mark Alt: the character is what is typed.
+            assert_eq!(enc(&key_for(key, text, mods), kitty(DISAMBIGUATE)), text);
+            assert_eq!(enc(&key_for(key, text, mods), other(2)), text);
+        }
+        // With Ctrl the chord is for the program: Meta plus the key, nothing typed.
+        assert_eq!(enc(&key("ò", Some("@"), "ac"), LEGACY), "\x1bò");
+    }
+
+    fn key_for(name: &str, text: &str, mods: &str) -> gpui::Keystroke {
+        key(name, Some(text), mods)
+    }
+
+    #[test]
+    fn option_stays_meta_for_letters_and_non_ascii_text_in_auto() {
+        // US layout: Option-b types `∫`, but shells read it as Meta-b.
+        assert_eq!(enc(&key("b", Some("∫"), "a"), LEGACY), "\x1bb");
+        assert_eq!(enc(&key("f", Some("ƒ"), "a"), LEGACY), "\x1bf");
+        // Where Option adds nothing (other platforms), Alt is Meta.
+        assert_eq!(enc(&key("b", Some("b"), "a"), LEGACY), "\x1bb");
+        assert_eq!(enc(&key("b", Some("B"), "as"), LEGACY), "\x1bB");
+        assert_eq!(enc(&key("enter", Some("\n"), "a"), LEGACY), "\x1b\r");
+        assert_eq!(enc(&key("space", Some(" "), "a"), LEGACY), "\x1b ");
+    }
+
+    #[test]
+    fn option_policy_can_force_either_behaviour() {
+        let always = KeyModes {
+            option: OptionAsAlt::Always,
+            ..LEGACY
+        };
+        // Meta plus the key itself, never what the layout composed from it.
+        assert_eq!(enc(&key("ò", Some("@"), "a"), always), "\x1bò");
+        assert_eq!(enc(&key("b", Some("∫"), "a"), always), "\x1bb");
+        let never = KeyModes {
+            option: OptionAsAlt::Never,
+            ..LEGACY
+        };
+        assert_eq!(enc(&key("b", Some("∫"), "a"), never), "∫");
+        assert_eq!(enc(&key("s", Some("ß"), "a"), never), "ß");
+        assert_eq!(enc(&key("ò", Some("@"), "a"), never), "@");
+        // Keys without a character stay as they are.
+        assert_eq!(enc(&key("left", None, "a"), never), "\x1bb");
     }
 
     #[test]

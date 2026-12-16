@@ -367,3 +367,71 @@ fn close_and_quit_confirmation_follow_the_flags() {
     general.confirm_quit_running = false;
     assert!(!general.confirms_quit(Some(true)));
 }
+
+#[test]
+fn tab_names_default_to_the_directory_and_round_trip() -> anyhow::Result<()> {
+    use mokkaterm_config::TabNames;
+    assert_eq!(
+        Preferences::default().general.tab_names,
+        TabNames::Directory
+    );
+    let prefs = Preferences::parse("[general]\ntab_names = \"title\"\n")?;
+    assert_eq!(prefs.general.tab_names, TabNames::Title);
+    let path =
+        std::env::temp_dir().join(format!("mokkaterm-tab-names-{}.toml", std::process::id()));
+    prefs.save(&path)?;
+    assert_eq!(Preferences::load(&path)?.general.tab_names, TabNames::Title);
+    let _ = std::fs::remove_file(&path);
+    Ok(())
+}
+
+#[test]
+fn a_corrupt_file_is_put_aside_and_the_defaults_come_back() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("config.toml");
+    // Nothing to put aside.
+    assert_eq!(Preferences::reset_file(&path)?, None);
+    for (round, broken) in ["[appearance\nfont_size =", "version = 99\n"]
+        .into_iter()
+        .enumerate()
+    {
+        std::fs::write(&path, broken)?;
+        assert!(Preferences::load(&path).is_err());
+        let aside = Preferences::reset_file(&path)?.expect("the file was moved");
+        // The old text is kept, under a name that never overwrites an earlier copy.
+        assert_eq!(std::fs::read_to_string(&aside)?, broken);
+        assert!(
+            aside
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("config.toml.broken")),
+            "{aside:?}"
+        );
+        assert!(!path.exists(), "round {round}");
+        assert_eq!(Preferences::load(&path)?, Preferences::default());
+    }
+    Ok(())
+}
+
+#[test]
+fn option_as_alt_and_notification_flags_round_trip() -> anyhow::Result<()> {
+    use mokkaterm_config::OptionAsAlt;
+    let defaults = Preferences::default();
+    assert_eq!(defaults.terminal.option_as_alt, OptionAsAlt::Auto);
+    assert!(defaults.general.agent_notifications);
+    assert!(defaults.general.notify_dock && defaults.general.notify_system);
+    assert!(defaults.general.notify_tab);
+    // The default is not written, so older versions still read the file.
+    assert!(!toml::to_string_pretty(&defaults)?.contains("option_as_alt"));
+    let prefs = Preferences::parse(
+        "[terminal]\noption_as_alt = \"never\"\n[general]\nagent_notifications = false\nnotify_dock = false\n",
+    )?;
+    assert_eq!(prefs.terminal.option_as_alt, OptionAsAlt::Never);
+    assert!(!prefs.general.agent_notifications && !prefs.general.notify_dock);
+    assert!(Preferences::parse("[terminal]\noption_as_alt = \"left\"\n").is_err());
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("config.toml");
+    prefs.save(&path)?;
+    assert_eq!(Preferences::load(&path)?, prefs);
+    Ok(())
+}

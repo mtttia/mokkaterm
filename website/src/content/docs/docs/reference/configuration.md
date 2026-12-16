@@ -27,6 +27,7 @@ background_opacity = 0.92  # 0.50 to 1.00
 
 [terminal]
 scrollback = 10000         # 0 to 10000 lines
+# option_as_alt = "auto"   # auto, always, never: what Option does (not written when auto)
 
 # Updates; the defaults (true) are not written to the file.
 # [updates]
@@ -50,11 +51,19 @@ allow_clipboard_write = true   # let programs write to the clipboard (OSC 52)
 bell_attention = true          # bounce the Dock icon on the terminal bell
 scroll_on_input = true         # jump to the prompt when typing or pasting
 new_tab_after_current = false  # open new tabs next to the current one
+agent_notifications = true     # tell me when Claude Code or Codex finish, and for OSC 9/777
+notify_tab = true              # highlight the tab that has a notification (needs agent_notifications)
+notify_dock = true             # bounce the Dock icon while MokkaTerm is in the background (same)
+notify_system = true           # send a system notification while in the background (same)
 ```
 
 With `review_paste = false`, text is sent without the window, but text that cannot be sent as typed (several lines for a program without bracketed paste, or over 65,536 bytes) is still reviewed. `confirm_close_always` does nothing while `confirm_close_running` is off. When the processes of a tab cannot be inspected, MokkaTerm asks as if something were running.
 
 The **Terminal** page edits `font_family`, `font_size`, `scrollback` and the `[shell]` program, arguments and directory. Shell and scrollback changes apply to terminals opened afterwards; profiles and environment variables stay in the file. See [Settings](../../guides/settings/) for every page.
+
+## When the file cannot be read
+
+If `config.toml` exists but is invalid (broken TOML, an unknown key, a value out of range, a version other than `1`, an invalid theme or shortcut) MokkaTerm still opens, without a shell, and shows a window with the path and the reason. **Reset to factory settings** moves the file next to the original as `config.toml.broken` (`.broken-2`, `.broken-3` if that exists: nothing is deleted or overwritten), starts with the defaults and opens the first tab. **Quit** closes the app. Dismissing the window any other way also quits.
 
 ## Shell and profiles
 

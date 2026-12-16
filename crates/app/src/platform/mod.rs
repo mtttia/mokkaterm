@@ -1,4 +1,4 @@
-//! Operating-system integration. Each platform provides the same three functions.
+//! Operating-system integration. Each platform provides the same functions.
 
 #[cfg(target_os = "macos")]
 mod macos;

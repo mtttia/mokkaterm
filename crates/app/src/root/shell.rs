@@ -49,10 +49,12 @@ impl Root {
         if !window.is_window_active() || self.settings {
             return;
         }
-        if let Some(tab) = self.tabs.get(self.active)
-            && self.finished_tabs.remove(&tab.id).is_some()
-        {
-            cx.notify();
+        if let Some(tab) = self.tabs.get(self.active) {
+            let id = tab.id;
+            let marked = self.finished_tabs.remove(&id).is_some();
+            if marked || self.notified_tabs.remove(&id) {
+                cx.notify();
+            }
         }
     }
 }

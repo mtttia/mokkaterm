@@ -61,8 +61,14 @@ impl View {
     /// Tell the pane's owner what the shell reported while processing output.
     pub(crate) fn emit_shell_events(&mut self, cx: &mut Context<Self>) {
         for event in self.terminal.take_shell_events() {
-            let ShellEvent::CommandFinished { exit, duration } = event;
-            cx.emit(CommandFinished { exit, duration });
+            match event {
+                ShellEvent::CommandFinished { exit, duration } => {
+                    cx.emit(CommandFinished { exit, duration })
+                }
+                ShellEvent::Notification { title, body } => {
+                    cx.emit(ProgramNotification { title, body })
+                }
+            }
         }
     }
 
@@ -133,5 +139,34 @@ impl View {
                 .child(notice.clone())
                 .into_any_element(),
         )
+    }
+}
+
+/// A session title as it can be shown in a tab: control characters dropped, no more than
+/// `MAX_TITLE_CHARS` characters, `None` when nothing is left.
+pub(crate) fn clean_title(title: &str) -> Option<String> {
+    let cleaned: String = title.chars().filter(|c| !c.is_control()).collect();
+    let cleaned: String = cleaned.trim().chars().take(MAX_TITLE_CHARS).collect();
+    (!cleaned.is_empty()).then_some(cleaned)
+}
+const MAX_TITLE_CHARS: usize = 128;
+
+/// The last component of `path`, `~` for the home directory and `/` for the root.
+pub(crate) fn directory_label(path: &str, home: Option<&str>) -> Option<String> {
+    let trimmed = path.trim_end_matches('/');
+    if trimmed.is_empty() {
+        return path.starts_with('/').then(|| "/".to_owned());
+    }
+    if home.is_some_and(|home| home.trim_end_matches('/') == trimmed) {
+        return Some("~".to_owned());
+    }
+    trimmed.rsplit('/').next().map(str::to_owned)
+}
+
+impl View {
+    /// The name of the directory the shell reported (OSC 7), whatever machine it is on.
+    pub(crate) fn directory_name(&self) -> Option<String> {
+        let reported = self.terminal.working_directory()?;
+        directory_label(&reported.path, std::env::var("HOME").ok().as_deref())
     }
 }

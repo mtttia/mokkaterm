@@ -56,6 +56,8 @@ impl Root {
                     view.preferences.appearance = self.preferences.appearance.clone();
                     view.preferences.themes = self.preferences.themes.clone();
                     view.preferences.general = self.preferences.general.clone();
+                    view.preferences.terminal.option_as_alt =
+                        self.preferences.terminal.option_as_alt;
                     view.system_theme = resolved;
                     view.bindings = bindings.clone();
                     cx.notify();

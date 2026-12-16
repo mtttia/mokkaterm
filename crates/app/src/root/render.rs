@@ -47,6 +47,9 @@ impl Render for Root {
             );
         root = self.body(root, chrome, window, cx);
         root = root.child(self.status_bar(chrome, cx));
+        if let Some(palette) = &self.palette {
+            root = root.child(self.palette_view(palette, chrome, cx));
+        }
         if let Some(dialog) = &self.paste_dialog {
             root = root.child(self.paste_dialog_view(dialog, chrome, cx));
         }
@@ -77,6 +80,9 @@ impl Root {
             let selected_tab = !self.settings && index == self.active;
             let busy = self.busy_tabs.get(&tab.id).copied();
             let finished = self.finished_tabs.get(&tab.id).copied();
+            // A notification waits in this tab: tinted ground and bold accent text, so it
+            // reads at a glance among the quiet tabs; the dots stay for process state.
+            let notified = self.notified_tabs.contains(&tab.id);
             tabs = tabs.child(
                 div()
                     .flex()
@@ -84,6 +90,7 @@ impl Root {
                     .flex_none()
                     .h_full()
                     .justify_between()
+                    .when(notified, |tab| tab.bg(rgb(mix(bar, accent, 0.18))))
                     .child(
                         div()
                             .flex()
@@ -101,7 +108,16 @@ impl Root {
                                     .overflow_hidden()
                                     .whitespace_nowrap()
                                     .text_size(px(12.))
-                                    .text_color(rgb(if selected_tab { text } else { muted }))
+                                    .text_color(rgb(if notified {
+                                        accent
+                                    } else if selected_tab {
+                                        text
+                                    } else {
+                                        muted
+                                    }))
+                                    .when(notified, |label| {
+                                        label.font_weight(gpui::FontWeight::SEMIBOLD)
+                                    })
                                     .when_some(busy, |label, started| {
                                         label.child(busy_mark(
                                             tab.id,
@@ -112,9 +128,11 @@ impl Root {
                                     })
                                     .when_some(finished, |label, ok| label.child(finished_mark(ok)))
                                     .child(if index == self.active {
-                                        self.rename_tab.clone().unwrap_or_else(|| tab.name.clone())
+                                        self.rename_tab.clone().unwrap_or_else(|| {
+                                            tab.label(self.preferences.general.tab_names, cx)
+                                        })
                                     } else {
-                                        tab.name.clone()
+                                        tab.label(self.preferences.general.tab_names, cx)
                                     })
                                     .on_click(cx.listener(move |root, _, window, cx| {
                                         root.select_tab(index, window, cx)
@@ -135,6 +153,8 @@ impl Root {
                     )
                     .child(div().h(px(2.)).w_full().bg(rgb(if selected_tab {
                         accent
+                    } else if notified {
+                        mix(bar, accent, 0.65)
                     } else {
                         bar
                     }))),
@@ -408,6 +428,35 @@ impl Root {
                         ),
                 )
             })
+            .child(
+                div()
+                    .id("open-palette")
+                    .flex_none()
+                    .px_2()
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .cursor_pointer()
+                    .gap_1()
+                    .text_size(px(11.))
+                    .child(
+                        div()
+                            .text_color(rgb(if self.palette.is_some() {
+                                accent
+                            } else {
+                                muted
+                            }))
+                            .child(self.bindings.label(GlobalShortcut::CommandPalette)),
+                    )
+                    .child(div().text_color(rgb(text)).child(t("status.commands")))
+                    .on_click(cx.listener(|root, _, window, cx| {
+                        if root.palette.is_some() {
+                            root.close_palette(window, cx);
+                        } else {
+                            root.open_palette(window, cx);
+                        }
+                    })),
+            )
             .child(
                 div()
                     .id("settings")

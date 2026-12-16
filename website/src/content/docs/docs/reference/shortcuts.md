@@ -26,6 +26,7 @@ Defaults below. Every shortcut except the fixed ones can be changed in **Setting
 | Move pane | `Cmd-Option-Shift-←` / `→` | `Ctrl-Alt-Shift-←` / `→` |
 | Resize pane | `Cmd-Option-↑` / `↓` | `Ctrl-Alt-↑` / `↓` |
 | Increase / decrease font | `Cmd-+` / `Cmd--` | `Ctrl-Shift-+` / `Ctrl-Shift--` |
+| Command palette | `Cmd-Shift-P` | `Ctrl-Shift-P` |
 | Settings | `Cmd-,` | `Ctrl-Shift-,` |
 | Scroll history | `Shift-PageUp` / `Shift-PageDown` | `Shift-PageUp` / `Shift-PageDown` |
 | Move cursor by word | `Option-←` / `→` | `Alt-←` / `→` |
@@ -36,6 +37,6 @@ In settings, `Esc` closes the theme editor or returns to the terminal.
 
 ## Action ids for the config file
 
-Used under `[shortcuts]`: `tab.new`, `tab.close`, `tab.rename`, `tab.next`, `tab.previous`, `tab.move_left`, `tab.move_right`, `tab.to_pane_left`, `tab.to_pane_right`, `pane.split_horizontal`, `pane.split_vertical`, `pane.close`, `pane.maximize`, `pane.to_new_tab`, `pane.next`, `pane.previous`, `pane.move_next`, `pane.move_previous`, `pane.grow`, `pane.shrink`, `mode.tab`, `mode.pane`, `mode.resize`, `font.increase`, `font.decrease`, `settings`.
+Used under `[shortcuts]`: `tab.new`, `tab.close`, `tab.rename`, `tab.next`, `tab.previous`, `tab.move_left`, `tab.move_right`, `tab.to_pane_left`, `tab.to_pane_right`, `pane.split_horizontal`, `pane.split_vertical`, `pane.close`, `pane.maximize`, `pane.to_new_tab`, `pane.next`, `pane.previous`, `pane.move_next`, `pane.move_previous`, `palette.open`, `pane.grow`, `pane.shrink`, `mode.tab`, `mode.pane`, `mode.resize`, `font.increase`, `font.decrease`, `settings`.
 
 A value replaces all default combinations of that action. See [Configuration](../configuration/).

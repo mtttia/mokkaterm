@@ -90,6 +90,51 @@ impl Root {
         cx.notify();
     }
 
+    pub(crate) fn set_option_as_alt(
+        &mut self,
+        value: mokkaterm_config::OptionAsAlt,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.preferences.terminal.option_as_alt != value {
+            self.preferences.terminal.option_as_alt = value;
+            self.sync_views(window, cx);
+            self.save_preferences(window, cx);
+        }
+    }
+
+    /// What the Option key does: type its characters, act as Meta, or decide per key.
+    fn option_row(&self, c: Chrome, cx: &mut Context<Self>) -> AnyElement {
+        use mokkaterm_config::OptionAsAlt;
+        let mut options = segmented(c);
+        for (id, label, value) in [
+            ("option-auto", t("terminal.option.auto"), OptionAsAlt::Auto),
+            (
+                "option-always",
+                t("terminal.option.always"),
+                OptionAsAlt::Always,
+            ),
+            (
+                "option-never",
+                t("terminal.option.never"),
+                OptionAsAlt::Never,
+            ),
+        ] {
+            let active = self.preferences.terminal.option_as_alt == value;
+            options = options.child(segment(id, label, active, c).on_click(
+                cx.listener(move |root, _, window, cx| root.set_option_as_alt(value, window, cx)),
+            ));
+        }
+        setting_row(
+            t("terminal.option.title"),
+            t("terminal.option.help"),
+            options,
+            false,
+            c,
+        )
+        .into_any_element()
+    }
+
     pub(crate) fn change_scrollback(
         &mut self,
         delta: i64,
@@ -130,6 +175,42 @@ impl Root {
             })
             .child(setting_row(title, help, switch(on, c), nested, c));
         row.into_any_element()
+    }
+
+    /// The choice of what tabs that were never renamed are called.
+    fn tab_names_row(&self, c: Chrome, cx: &mut Context<Self>) -> AnyElement {
+        use mokkaterm_config::TabNames;
+        let mut options = segmented(c);
+        for (id, label, value) in [
+            (
+                "tab-names-number",
+                t("general.tab_names.by_number"),
+                TabNames::Number,
+            ),
+            (
+                "tab-names-directory",
+                t("general.tab_names.by_directory"),
+                TabNames::Directory,
+            ),
+            (
+                "tab-names-title",
+                t("general.tab_names.by_title"),
+                TabNames::Title,
+            ),
+        ] {
+            let active = self.preferences.general.tab_names == value;
+            options = options.child(segment(id, label, active, c).on_click(cx.listener(
+                move |root, _, window, cx| root.set_general(window, cx, |g| g.tab_names = value),
+            )));
+        }
+        setting_row(
+            t("general.tab_names.title"),
+            t("general.tab_names.help"),
+            options,
+            false,
+            c,
+        )
+        .into_any_element()
     }
 
     pub(crate) fn render_general_page(&mut self, c: Chrome, cx: &mut Context<Self>) -> Div {
@@ -238,6 +319,7 @@ impl Root {
                 c,
                 cx,
             ),
+            self.tab_names_row(c, cx),
             self.flag_row(
                 "flag-new-tab-after",
                 t("general.new_tab_after.title"),
@@ -270,6 +352,53 @@ impl Root {
                 true,
                 false,
                 |g, v| g.mark_long_commands = v,
+                c,
+                cx,
+            ),
+        ];
+        let master = g.agent_notifications;
+        let notifications = vec![
+            self.flag_row(
+                "flag-agent-notifications",
+                t("general.notifications.title"),
+                t("general.notifications.help"),
+                g.agent_notifications,
+                true,
+                false,
+                |g, v| g.agent_notifications = v,
+                c,
+                cx,
+            ),
+            self.flag_row(
+                "flag-notify-tab",
+                t("general.notify_tab.title"),
+                t("general.notify_tab.help"),
+                g.notify_tab,
+                master,
+                true,
+                |g, v| g.notify_tab = v,
+                c,
+                cx,
+            ),
+            self.flag_row(
+                "flag-notify-dock",
+                t("general.notify_dock.title"),
+                t("general.notify_dock.help"),
+                g.notify_dock,
+                master,
+                true,
+                |g, v| g.notify_dock = v,
+                c,
+                cx,
+            ),
+            self.flag_row(
+                "flag-notify-system",
+                t("general.notify_system.title"),
+                t("general.notify_system.help"),
+                g.notify_system,
+                master,
+                true,
+                |g, v| g.notify_system = v,
                 c,
                 cx,
             ),
@@ -318,6 +447,7 @@ impl Root {
             .child(group(t("general.group.clipboard"), clipboard, c))
             .child(group(t("general.group.behavior"), behavior, c))
             .child(group(t("general.group.shell"), shell, c))
+            .child(group(t("general.group.notifications"), notifications, c))
             .child(group(
                 t("general.group.updates"),
                 vec![updates, install_on_quit],
@@ -443,6 +573,11 @@ impl Root {
             .gap_6()
             .child(group(t("terminal.group.font"), vec![family, font_size], c))
             .child(group(t("terminal.group.history"), vec![scrollback], c))
+            .child(group(
+                t("terminal.group.keyboard"),
+                vec![self.option_row(c, cx)],
+                c,
+            ))
             .child(
                 div()
                     .flex()

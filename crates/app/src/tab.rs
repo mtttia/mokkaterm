@@ -20,7 +20,10 @@ pub(crate) fn merge_ratio(first_panes: usize, second_panes: usize) -> f32 {
 
 pub(crate) struct Tab {
     pub(crate) id: u64,
-    pub(crate) name: String,
+    /// The name the user gave; `None` while the tab shows its default one.
+    pub(crate) name: Option<String>,
+    /// The user-visible tab counter, for the default "Terminal N" name.
+    pub(crate) number: u64,
     pub(crate) layout: Layout,
     pub(crate) focused: PaneId,
     pub(crate) maximized: bool,
@@ -31,6 +34,22 @@ pub(crate) struct Tab {
     pub(crate) pane_numbers: std::collections::HashMap<PaneId, u32>,
 }
 impl Tab {
+    /// What the tab is called: the user's name, or else the default one the setting asks for
+    /// (falling back to the number when the focused pane has not said where it is or what
+    /// it is called).
+    pub(crate) fn label(&self, names: mokkaterm_config::TabNames, cx: &App) -> String {
+        use mokkaterm_config::TabNames;
+        if let Some(name) = &self.name {
+            return name.clone();
+        }
+        let view = self.panes.get(&self.focused).map(|view| view.read(cx));
+        let automatic = match names {
+            TabNames::Number => None,
+            TabNames::Directory => view.and_then(|view| view.directory_name()),
+            TabNames::Title => view.and_then(|view| view.title.clone()),
+        };
+        automatic.unwrap_or_else(|| tr("tab.default_name", &[("number", &self.number.to_string())]))
+    }
     pub(crate) fn assign_pane_number(&mut self, pane: PaneId) {
         self.pane_numbers.insert(pane, self.next_pane_number);
         self.next_pane_number += 1;
@@ -82,7 +101,8 @@ impl Tab {
         let pane = PaneId(id);
         Self {
             id,
-            name: tr("tab.default_name", &[("number", &number.to_string())]),
+            name: None,
+            number,
             layout: Layout::Pane {
                 pane_id: pane,
                 session_id: SessionId(id),

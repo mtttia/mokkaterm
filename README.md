@@ -46,7 +46,7 @@ Il logo è una moka stilizzata da cui sale il profumo del caffè, con un prompt 
 | `*.vectorcraft` | Sorgenti modificabili con VectorCraft. |
 | `generate.py` | Script che produce i comandi VectorCraft da cui derivano tutti i file. |
 
-Colori: espresso `#2B1A12`, faccetta `#4A2F22`, crema `#E39B45`. Il logo non è ancora usato come icona del bundle dell'applicazione.
+Colori: espresso `#2B1A12`, faccetta `#4A2F22`, crema `#E39B45`. Il logo è l'icona dell'applicazione: `scripts/package-macos.sh` ne ricava `MokkaTerm.icns` per il bundle, e una build avviata dai sorgenti (senza bundle) mostra comunque il logo nel Dock.
 
 ## Sito e documentazione
 
@@ -66,6 +66,8 @@ Il sito (landing page e documentazione in Markdown) è in [`website/`](website/R
 - Tastiera: protocollo tastiera di kitty e `modifyOtherKeys` di xterm quando un programma li richiede, così combinazioni come `Shift-Invio`, `Ctrl-Invio` o `Ctrl-Tab` arrivano distinte ai programmi che le usano (Claude Code, Neovim, Helix, fish, vim). Altrimenti vale la codifica xterm classica: i modificatori su frecce e tasti funzione restano (`Ctrl-→` è `CSI 1;5C`), `Shift-Tab` è `CSI Z` e `Shift-Invio` resta un Invio, come negli altri terminali.
 - Su macOS il segnale terminale **BEL** richiede attenzione tramite l'icona nel Dock quando l'app è inattiva. Puoi provarlo con `printf '\a'`. Per ricevere il segnale alla fine di un'attività, il programma deve effettivamente inviare BEL: una notifica esterna, ad esempio quella configurata da Codex, non viene intercettata automaticamente.
 
+- **Tasto Option (macOS):** con layout non americani `Option` serve a scrivere caratteri, per esempio `@` (`Option-ò`), `#` (`Option-à`), `[` `]` `{` `}` sulla tastiera italiana. Per impostazione predefinita (`terminal.option_as_alt = "auto"`) `Option` scrive il carattere ASCII che il layout gli assegna e resta **Meta** per le altre combinazioni, così `Option-b` e `Option-f` mandano `ESC b` / `ESC f` (movimento per parola in zsh, bash, readline). `"always"` rende `Option` sempre Meta (non si scrivono più i caratteri di `Option`), `"never"` scrive sempre il carattere del layout (`∫`, `ß`, `€`…) e non c'è Meta. Si cambia in **Settings → Terminal → Keyboard** e dalla palette comandi.
+
 ### Tab e pannelli
 
 - Creazione, chiusura, rinomina, riordino e selezione delle tab. La barra scorre orizzontalmente; su macOS è integrata nella barra del titolo e, in fullscreen con una sola tab, viene nascosta; l'app registra un menu nativo con «Quit MokkaTerm» (⌘Q). Le tab hanno un contatore globale (Terminal 1, 2, …) e ogni tab ha un proprio contatore dei pannelli (Pane 1, 2, 3, … che riparte da 1 in ogni tab). Su Linux compare con almeno due tab.
@@ -74,6 +76,9 @@ Il sito (landing page e documentazione in Markdown) è in [`website/`](website/R
 - Le dimensioni del pannello vengono tradotte in righe e colonne e propagate al PTY. Quando una sessione termina, il pannello viene rimosso; se era l'ultimo della tab, si chiude anche la tab.
 - Per impostazione predefinita la chiusura di una tab o di un pannello chiede conferma solo quando sono individuati processi attivi o non è possibile verificare lo stato; se la shell è inattiva si chiude subito. In **Settings → General** si può spegnere la domanda (`confirm_close_running`) oppure chiedere sempre conferma, anche con shell inattiva (`confirm_close_always`, figlia della precedente: non ha effetto finché la madre è spenta). Anche l'uscita (⌘Q o chiusura della finestra) chiede conferma quando un terminale esegue qualcosa (`confirm_quit_running`).
 - Le nuove tab si aggiungono in fondo alla barra, oppure subito dopo quella corrente con `new_tab_after_current`.
+- Finché una tab non viene rinominata, il suo nome dipende da `tab_names` (**Settings → General**): `"directory"` (predefinito) è il nome della cartella in cui si trova la shell del pannello attivo (`~` per la home; richiede l'integrazione della shell, OSC 7), `"title"` è il titolo che il programma imposta per la sessione (OSC 0 / 2), `"number"` è «Terminal N». Se il dato non è noto si usa il numero. Un nome dato con la rinomina vince sempre; `e` nel menu TAB lo toglie e la tab torna al nome predefinito, e `e` nel menu PANE fa lo stesso per il pannello attivo («Pane N»). I pannelli non cambiano.
+
+- **Chiusura pulita dei processi:** quando un pannello o una tab si chiude (o l'app esce), MokkaTerm termina tutto ciò che appartiene alla sessione della shell, non solo la shell: i job in background (`server &`), i processi che ignorano l'hangup (`nohup`) e quello che la shell ha lasciato in esecuzione dopo l'uscita. Prima manda un `SIGHUP` (con `SIGCONT`, per i job fermati con `Ctrl-Z`), poi dopo 0,6 secondi `SIGKILL` a chi è ancora vivo. Appartengono alla sessione i processi della sessione della shell e i suoi discendenti; un demone che si è staccato di proposito (propria sessione, nessun legame di parentela con la shell) non viene toccato. Un identificativo è verificato anche con l'ora di avvio, per non colpire un processo che ha riusato lo stesso numero.
 
 La verifica dei processi è una fotografia dello stato al momento del controllo: può cambiare prima della chiusura. I comandi builtin possono non essere distinguibili da una shell inattiva e le shell non riconosciute vengono considerate da confermare.
 
@@ -144,11 +149,27 @@ Le altre shell vanno bene se emettono `ESC ] 133 ; A/B/C/D BEL` e `ESC ] 7 ; fil
 - Famiglia e dimensione del font si impostano in **Settings → Terminal** (la famiglia si applica subito a tutti i terminali aperti con `Invio`) e nel file TOML; la dimensione si cambia anche a runtime con `Cmd-+` / `Cmd--` o dal menu RESIZE. I preset modificano sfondo, testo predefinito e cursore del terminale e, da questi, i colori di tutta l'interfaccia; Ghostty imposta anche la propria palette ANSI, che può essere modificata dalle sequenze del terminale.
 - Barra inferiore con modalità TAB, PANE e RESIZE. I comandi e le singole direzioni sono cliccabili e disponibili anche da tastiera. In modalità TAB le frecce `←` / `→` cambiano tab e `h` / `l` le spostano a sinistra / a destra, senza uscire dal menu; in modalità PANE e RESIZE le frecce e `h`, `j`, `k`, `l` si possono ripetere. Si esce con `Esc`, con `Invio` o con un altro comando.
 - Impostazioni raggiungibili dall'icona in basso a destra o dalla scorciatoia di piattaforma, in cinque pagine, elencate in una barra laterale (`Esc` o **Back to terminal** tornano al terminale). Le scelte vengono validate, applicate subito e salvate nella configurazione. Ogni impostazione è una riga con nome e spiegazione a sinistra e il controllo a destra.
-  - **General:** interruttori per il comportamento dell'app, nella sezione `[general]` (scritta nel file solo se diversa dai valori predefiniti): conferma di chiusura con processo attivo (`confirm_close_running`, predefinito attivo) e la figlia «sempre» (`confirm_close_always`, spenta); conferma all'uscita (`confirm_quit_running`, attiva); revisione dell'incolla (`review_paste`, attiva) e la figlia «solo testo multilinea» (`review_paste_multiline_only`, spenta); copia alla selezione (`copy_on_select`, spenta); scrittura degli appunti da parte dei programmi via OSC 52 (`allow_clipboard_write`, attiva); attenzione alla campanella (`bell_attention`, attiva); ritorno al prompt quando si scrive o incolla (`scroll_on_input`, attivo); nuove tab accanto a quella corrente (`new_tab_after_current`, spenta); controllo automatico degli aggiornamenti.
+  - **General:** interruttori per il comportamento dell'app, nella sezione `[general]` (scritta nel file solo se diversa dai valori predefiniti): conferma di chiusura con processo attivo (`confirm_close_running`, predefinito attivo) e la figlia «sempre» (`confirm_close_always`, spenta); conferma all'uscita (`confirm_quit_running`, attiva); revisione dell'incolla (`review_paste`, attiva) e la figlia «solo testo multilinea» (`review_paste_multiline_only`, spenta); copia alla selezione (`copy_on_select`, spenta); scrittura degli appunti da parte dei programmi via OSC 52 (`allow_clipboard_write`, attiva); attenzione alla campanella (`bell_attention`, attiva); ritorno al prompt quando si scrive o incolla (`scroll_on_input`, attivo); nuove tab accanto a quella corrente (`new_tab_after_current`, spenta); nome delle tab non rinominate (`tab_names`: cartella, titolo della sessione o numero); controllo automatico degli aggiornamenti.
   - **Appearance:** modalità (System, Light, Dark), opacità dello sfondo, tema chiaro e tema scuro preferiti e **theme editor**. L'editor crea un tema nuovo, duplica uno esistente o modifica i tuoi temi: si dà un nome, si sceglie la famiglia (chiaro o scuro) e si imposta ciascuno dei nove colori — sfondo, testo e cursore del terminale, sfondo della finestra, barre, testo secondario, selezione, colore primario e bordi — con un campo esadecimale o con i cursori di tonalità, saturazione e luminosità, vedendo subito l'anteprima. I temi predefiniti non si modificano: si duplicano.
   - **Terminal:** famiglia e dimensione del font, scrollback (da 0 a 10.000 righe a passi di 1.000, per i terminali aperti dopo la modifica) e shell dei nuovi terminali: programma, argomenti e cartella iniziale, applicati con `Invio` e validati (un programma con percorso deve esistere, la cartella deve essere una cartella; `~` iniziale è espanso). Profili e variabili d'ambiente restano nel file; con un `default_profile` impostato i campi della shell non sono usati.
   - **Shortcuts:** elenco di tutte le combinazioni, divise per gruppo, con **ricerca** (per nome, tasti o gruppo). Per cambiarne una clicca la combinazione e premi i nuovi tasti: `Esc` annulla. La nuova combinazione deve includere `Cmd`, `Ctrl` o `Alt` e non può essere già usata da un'altra azione. **Reset** riporta una scorciatoia al valore predefinito, **Reset all** le azzera tutte. Le scorciatoie fisse (copia, incolla, storico, parola e uscita dai menu) sono elencate ma non modificabili.
   - **About:** versione in uso, **Check now** per il controllo aggiornamenti, percorso del file di configurazione con **Show in Finder**.
+
+### Notifiche
+
+MokkaTerm si accorge quando **Claude Code** o **Codex** finiscono un compito e quando un programma chiede una notifica, e lo segnala secondo dove stai guardando:
+
+- stai guardando quel pannello (finestra davanti, tab visibile): niente;
+- sei nella finestra ma su un'altra tab (o nelle impostazioni): la **tab si colora** (sfondo e testo in colore primario, in grassetto, sottolineatura più tenue di quella della tab attiva) finché non la apri;
+- sei in un'altra applicazione: l'icona nel **Dock salta** finché non porti la finestra davanti (macOS) e arriva una **notifica di sistema** con il nome dell'agente e della tab. La notifica non contiene mai l'output del terminale. La prima volta il sistema chiede il permesso; da build senza bundle (avviata dai sorgenti) si usa `osascript`.
+
+Né Claude Code né Codex avvisano il terminale a fine compito, quindi MokkaTerm lo deduce: ogni 1,5 secondi guarda quale processo gira nella sessione di ogni pannello (il binario `claude` o `codex`, oppure uno script `node` dei pacchetti npm `@anthropic-ai/claude-code` e `@openai/codex`) e quando disegna. Un compito è un periodo di lavoro continuo di almeno 5 secondi seguito da 3 secondi in cui lo schermo non cambia; gli echi di ciò che scrivi non contano, e un agente che esce subito dopo aver lavorato (`codex exec …`) ha finito. È un'euristica: un compito che stampa a intermittenza con pause più lunghe di 3 secondi può essere segnalato prima del tempo. I programmi che notificano da soli (OSC 9 come lo leggono iTerm2 e WezTerm, `OSC 777;notify;titolo;testo`) sono ascoltati in ogni pannello, anche senza agente; i testi sono ripuliti dai caratteri di controllo e tagliati a 200 caratteri.
+
+In **Settings → General → Notifications** si regolano: l'interruttore generale (`agent_notifications`) e, da esso dipendenti, l'evidenziazione della tab (`notify_tab`), il salto del Dock (`notify_dock`) e la notifica di sistema (`notify_system`). Notifiche ravvicinate (meno di 1,5 secondi) valgono come una. La campanella (BEL) resta separata, con `bell_attention`.
+
+### Palette comandi
+
+`Cmd-Shift-P` (`Ctrl-Shift-P` su Linux), o **Commands** nella barra inferiore, apre una lista con ricerca di tutti i comandi: tab, pannelli (spostare il fuoco, spostare, ridimensionare in ogni direzione, rinominare), font, ricerca e prompt, impostazioni. Gli interruttori mostrano **On** / **Off** e si invertono con un invio (tutte le opzioni di General, controllo e installazione degli aggiornamenti), le scelte mostrano **Current** (nome delle tab, tasto Option, modalità chiaro/scuro) e ci sono le scorciatoie per aprire ogni pagina delle impostazioni. Si scrive per filtrare: ogni parola deve comparire (`pane close` e `close pane` equivalgono), oppure le iniziali (`nt` trova «New tab»). `↑` `↓` (o `Ctrl-P` / `Ctrl-N`) scelgono, `Invio` esegue, `Esc` chiude. La scorciatoia si cambia in **Settings → Shortcuts** (`palette.open`).
 
 ### Incolla e protezioni
 
@@ -218,8 +239,8 @@ La barra mostra le azioni disponibili. Su macOS premi `Option-T`, `Option-P` o `
 
 | Modalità | Comandi |
 | --- | --- |
-| **TAB** | `n` nuova tab; `←` / `→` cambia tab e resta nel menu; `h` / `l` sposta la tab a sinistra / a destra e resta nel menu; `j` / `k` converte la tab in pannelli della tab a sinistra / a destra; `x` chiudi; `r` rinomina. |
-| **PANE** | `n` nuovo pannello sotto quello attivo; frecce per spostarlo; `h` / `j` / `k` / `l` per spostare il focus a sinistra / in basso / in alto / a destra; `x` chiudi; `c` rinomina; `t` trasforma il pannello attivo in una nuova tab. |
+| **TAB** | `n` nuova tab; `←` / `→` cambia tab e resta nel menu; `h` / `l` sposta la tab a sinistra / a destra e resta nel menu; `j` / `k` converte la tab in pannelli della tab a sinistra / a destra; `x` chiudi; `r` rinomina; `e` toglie il nome dato e torna a quello predefinito. |
+| **PANE** | `n` nuovo pannello sotto quello attivo; frecce per spostarlo; `h` / `j` / `k` / `l` per spostare il focus a sinistra / in basso / in alto / a destra; `x` chiudi; `c` rinomina; `e` toglie il nome dato (torna «Pane N»); `t` trasforma il pannello attivo in una nuova tab. |
 | **RESIZE** | Le frecce espandono il bordo nella direzione indicata; `h` / `j` / `k` / `l` riducono rispettivamente il bordo sinistro / inferiore / superiore / destro. Se non esiste uno split su quel bordo, il layout resta invariato. `+` ingrandisce e `-` riduce il font (da 8 a 36 punti, un punto per volta); il valore viene salvato nella configurazione e vale per tutti i pannelli. |
 
 Le azioni direzionali di PANE e RESIZE e i tasti `+` / `-` di RESIZE restano attivi e ripetibili, così come `←` / `→` e `h` / `l` in TAB; le altre azioni riconosciute escono dalla modalità. `Esc` o `Invio` chiudono qualsiasi modalità. Nella rinomina `Invio` conferma e `Esc` annulla; un nome vuoto conserva quello attuale. Le combinazioni `Ctrl-T`, `Ctrl-P` e `Ctrl-N` restano disponibili alla shell.
@@ -249,6 +270,7 @@ La tabella riporta i valori predefiniti.
 | Prompt precedente / successivo | `Cmd-↑` / `Cmd-↓` | `Ctrl-Shift-↑` / `↓` |
 | Seleziona l'output dell'ultimo comando | `Cmd-Shift-A` | `Ctrl-Shift-A` |
 | Impostazioni | `Cmd-,` | `Ctrl-Shift-,` |
+| Palette comandi | `Cmd-Shift-P` | `Ctrl-Shift-P` |
 | Scorri storico | `Shift-PageUp` / `Shift-PageDown` | `Shift-PageUp` / `Shift-PageDown` |
 | Sposta il cursore per parola | `Option-←` / `→` | `Alt-←` / `→` |
 | Copia / incolla | `Cmd-C` / `Cmd-V` | `Ctrl-Shift-C` / `Ctrl-Shift-V` |
@@ -262,7 +284,7 @@ MokkaTerm legge `mokkaterm/config.toml` nella directory di configurazione della 
 - **macOS:** `~/Library/Application Support/mokkaterm/config.toml`
 - **Linux:** `$XDG_CONFIG_HOME/mokkaterm/config.toml`, oppure `~/.config/mokkaterm/config.toml` se `XDG_CONFIG_HOME` non è impostata.
 
-Se il file non esiste, l'app usa i valori predefiniti senza crearlo. Il caricamento rifiuta chiavi sconosciute, valori non validi e versioni diverse da `1`; un errore di configurazione interrompe l'avvio. Le modifiche dalle impostazioni vengono validate e salvate con sostituzione atomica. Un tema personalizzato o una scorciatoia non valida (colore diverso da `#rrggbb`, azione sconosciuta, combinazione senza `cmd`, `ctrl` o `alt`, due azioni sulla stessa combinazione) interrompe l'avvio con un errore leggibile.
+Se il file non esiste, l'app usa i valori predefiniti senza crearlo. Se il file **esiste ma non si può leggere** (TOML non valido, chiave sconosciuta, valore fuori intervallo, versione diversa da `1`) l'app si apre comunque, senza shell, e mostra un avviso con il percorso e il motivo: **Reset to factory settings** sposta il file accanto all'originale come `config.toml.broken` (o `.broken-2`, `.broken-3`… se esiste già: non si cancella e non si sovrascrive nulla), riparte con i valori predefiniti e apre la prima tab; **Quit** chiude l'app. Chiudere l'avviso in altro modo chiude l'app. Il caricamento rifiuta chiavi sconosciute, valori non validi e versioni diverse da `1`, con l'avviso descritto sopra. Le modifiche dalle impostazioni vengono validate e salvate con sostituzione atomica. Un tema personalizzato o una scorciatoia non valida (colore diverso da `#rrggbb`, azione sconosciuta, combinazione senza `cmd`, `ctrl` o `alt`, due azioni sulla stessa combinazione) produce lo stesso avviso, con un errore leggibile.
 
 ```toml
 version = 1
@@ -279,6 +301,7 @@ background_opacity = 0.92   # da 0.50 a 1.00
 
 [terminal]
 scrollback = 10000          # da 0 a 10000 righe
+# option_as_alt = "auto"    # auto, always, never: cosa fa Option (non scritto se auto)
 
 # Aggiornamenti; i valori predefiniti (true) non vengono scritti nel file.
 # [updates]
@@ -297,6 +320,11 @@ scrollback = 10000          # da 0 a 10000 righe
 # bell_attention = true          # rimbalzo del Dock sulla campanella
 # scroll_on_input = true         # torna al prompt quando scrivi o incolli
 # new_tab_after_current = false  # nuove tab accanto a quella corrente
+# agent_notifications = true     # avvisa quando Claude Code o Codex finiscono e per OSC 9/777
+# notify_tab = true              # evidenzia la tab con una notifica (richiede agent_notifications)
+# notify_dock = true             # fa saltare il Dock a finestra in secondo piano (idem)
+# notify_system = true           # notifica di sistema a finestra in secondo piano (idem)
+# tab_names = "directory"       # nome delle tab non rinominate: "number", "directory" o "title"
 # inherit_directory = true       # nuove tab e split nella directory del pannello (OSC 7)
 # mark_long_commands = true      # pallino sulla tab a fine di un comando lungo (OSC 133)
 # long_command_seconds = 10      # da 1 a 86400: durata oltre la quale un comando è lungo
@@ -421,4 +449,4 @@ cargo test --workspace
 
 I test coprono, tra le altre cose, parser e risposte terminali, configurazione, PTY reali, layout e scorciatoie. Alcuni test sono marcati come manuali o dipendono da strumenti installati localmente. Le verifiche automatiche non sostituiscono la prova interattiva della GUI, delle combinazioni di tastiera, dell'IME e dei diversi backend Linux.
 
-Il processo figlio diretto viene terminato e raccolto quando necessario; la gestione completa dei discendenti e dei gruppi di processi è ancora da definire e validare. Il supporto dichiarato alle piattaforme e la matrice di compatibilità con programmi terminali restano da verificare.
+Il processo figlio diretto viene terminato e raccolto quando necessario; alla chiusura si terminano anche i processi della sessione e i discendenti della shell (vedi «Chiusura pulita dei processi»); i demoni che hanno creato una propria sessione non vengono toccati. Il supporto dichiarato alle piattaforme e la matrice di compatibilità con programmi terminali restano da verificare.
