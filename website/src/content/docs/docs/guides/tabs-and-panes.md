@@ -47,6 +47,15 @@ Two switches in **Settings → General** change that:
 
 That check is a snapshot taken at the moment you close: it may change right after. Builtin commands can look the same as an idle shell, and unrecognised shells are treated as needing confirmation.
 
-## Not remembered across restarts
+## Tabs and panes at the next launch
 
-Tabs, pane names and layout last for the current session. They are not restored on relaunch, and processes do not survive closing the app the way they would with a multiplexer daemon.
+MokkaTerm opens with the tabs and panes you had: their order, splits and proportions, names, the active tab and pane, a maximized pane and the folder each shell was in.
+
+The shells are **new**. Programs that were running are not started again, no command is run for you, and what was on screen and the scrollback are not saved. Processes do not survive closing the app the way they would with a multiplexer daemon.
+
+- The state is saved in `workspaces.toml`, next to `config.toml`: when you quit and, while the app is open, within a couple of seconds of a change.
+- Quitting or closing the window keeps the tabs. Closing them one by one, down to the last, means the next launch starts with a new tab.
+- A folder that is gone is replaced by the usual one. A state file that cannot be read is moved to `workspaces.toml.broken` and MokkaTerm says so.
+- With more than one instance open, the last one to save wins.
+
+Turn it off with **Reopen tabs and panes at launch** in **Settings → General** (`restore_session = false`), which also deletes the file.

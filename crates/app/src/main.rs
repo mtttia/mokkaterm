@@ -65,14 +65,17 @@ fn main() -> anyhow::Result<()> {
     mokkaterm_i18n::set_locale(
         mokkaterm_i18n::Locale::from_code(&preferences.appearance.language).unwrap_or_default(),
     );
-    let prepared = if config_problem.is_none() {
-        Some(prepare_session(&preferences, None)?)
+    let mut session = SessionStore::new(&path);
+    // With an unreadable configuration nothing starts until it is reset.
+    let startup = if config_problem.is_none() {
+        Some(Startup::prepare(&preferences, &mut session)?)
     } else {
         None
     };
     let completions: Completions = Default::default();
     let completions_for_app = completions.clone();
-    let mut prepared = prepared;
+    let mut startup = startup.map(|startup| (startup, session));
+    let session_path = path.clone();
     Application::new().run(move |cx: &mut App| {
         gpui_component::init(cx);
         set_dock_icon_if_unbundled();
@@ -110,7 +113,10 @@ fn main() -> anyhow::Result<()> {
         })
         .detach();
         let bounds = Bounds::centered(None, size(px(900.), px(600.)), cx);
-        let prepared = prepared.take();
+        let (startup, session) = match startup.take() {
+            Some((startup, session)) => (Some(startup), session),
+            None => (None, SessionStore::new(&session_path)),
+        };
         let config_problem = config_problem.clone();
         if let Err(error) = cx.open_window(
             WindowOptions {
@@ -123,34 +129,8 @@ fn main() -> anyhow::Result<()> {
                 ..Default::default()
             },
             |window, cx| {
-                let view = prepared.map(|prepared| {
-                    create_view(
-                        prepared,
-                        preferences.clone(),
-                        &completions_for_app,
-                        window,
-                        cx,
-                    )
-                });
                 let view = cx.new(|cx| {
                     let focus = cx.focus_handle();
-                    let (tabs, error) = match view {
-                        Some(Ok(view)) => {
-                            Root::observe_pane(&view, PaneId(1), window, cx);
-                            (vec![Tab::new(1, 1, view)], None)
-                        }
-                        Some(Err(error)) => (
-                            Vec::new(),
-                            Some(tr(
-                                "error.open_session",
-                                &[("error", &format!("{error:#}"))],
-                            )),
-                        ),
-                        None => (Vec::new(), None),
-                    };
-                    if tabs.is_empty() {
-                        focus.focus(window);
-                    }
                     cx.observe_window_bounds(window, |root: &mut Root, window, cx| {
                         root.resize_panes(window, cx);
                         cx.notify();
@@ -166,10 +146,10 @@ fn main() -> anyhow::Result<()> {
                     })
                     .detach();
                     let mut root = Root {
-                        tabs,
+                        tabs: Vec::new(),
                         active: 0,
-                        next_id: 2,
-                        next_tab_number: 2,
+                        next_id: 1,
+                        next_tab_number: 1,
                         settings: false,
                         settings_page: SettingsPage::General,
                         ui: SettingsState::new(&preferences, window, cx),
@@ -190,9 +170,10 @@ fn main() -> anyhow::Result<()> {
                         starting: false,
                         preferences,
                         path,
+                        session,
                         completions: completions_for_app,
                         focus,
-                        error,
+                        error: None,
                         save_generation: Default::default(),
                         save_lock: Default::default(),
                         updates: updates::UpdateState::new(),
@@ -203,8 +184,15 @@ fn main() -> anyhow::Result<()> {
                         last_alert: None,
                         config_problem,
                     };
+                    if let Some(startup) = startup {
+                        root.open_startup(startup, window, cx);
+                    }
+                    if root.tabs.is_empty() {
+                        root.focus.focus(window);
+                    }
                     root.start_update_checks(cx);
-                    cx.on_app_quit(|root: &mut Root, _| {
+                    cx.on_app_quit(|root: &mut Root, cx| {
+                        root.save_session_now(cx);
                         root.install_update_on_quit();
                         async {}
                     })

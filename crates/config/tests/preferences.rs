@@ -469,3 +469,18 @@ fn keys_of_the_newer_actions_give_way_to_a_shortcut_already_using_them() -> anyh
     }
     Ok(())
 }
+
+#[test]
+fn restoring_the_session_is_on_unless_turned_off() -> anyhow::Result<()> {
+    assert!(Preferences::default().general.restore_session);
+    let mut prefs = Preferences::parse("[general]\ncopy_on_select = true\n")?;
+    assert!(prefs.general.restore_session);
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("config.toml");
+    prefs.save(&path)?;
+    assert!(!std::fs::read_to_string(&path)?.contains("restore_session"));
+    prefs.general.restore_session = false;
+    prefs.save(&path)?;
+    assert!(!Preferences::load(&path)?.general.restore_session);
+    Ok(())
+}

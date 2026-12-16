@@ -35,6 +35,8 @@ error.create_pane = Could not create the pane: {error}
 error.remove_session = Could not remove the ended session: {error}
 error.move_pane = Could not move the pane: {error}
 error.save_settings = Could not save the settings: {error}
+error.save_session = Could not save the open tabs: {error}
+error.restore_session = Could not restore the open tabs: {error}. The saved state was moved to {path}
 
 # --- Terminal session
 session.ended = Session ended: {status}
@@ -134,6 +136,8 @@ general.close_always.title = Always confirm, even when the shell is idle
 general.close_always.help = Ask for every tab and pane you close. Needs the option above.
 general.quit_running.title = Confirm before quitting while something is running
 general.quit_running.help = Applies to the Quit command and to closing the window.
+general.restore_session.title = Reopen tabs and panes at launch
+general.restore_session.help = New shells start in the same folders. Programs that were running are not started again, and what was on screen is not saved.
 general.review_paste.title = Review text before pasting
 general.review_paste.help = Shows the text in a window you can edit before it reaches the shell. Text that cannot be sent as typed, such as several lines for a program without bracketed paste, is always reviewed.
 general.review_paste_multiline.title = Only review text with several lines

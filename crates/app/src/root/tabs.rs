@@ -126,6 +126,7 @@ impl Root {
         self.tabs.remove(index);
         let Some(active) = active_index_after_removing_tab(self.active, index, self.tabs.len())
         else {
+            self.forget_session();
             window.remove_window();
             return;
         };
@@ -208,6 +209,8 @@ impl Root {
     /// Returns `true` when nothing needs to be asked and the caller may go on.
     pub(crate) fn request_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if !self.preferences.general.confirm_quit_running || self.tabs.is_empty() {
+            // Closing the window drops it before the quit hooks run: save here.
+            self.save_session_now(cx);
             return true;
         }
         if self.quitting {

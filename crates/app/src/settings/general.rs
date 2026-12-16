@@ -298,6 +298,17 @@ impl Root {
         ];
         let behavior = vec![
             self.flag_row(
+                "flag-restore-session",
+                t("general.restore_session.title"),
+                t("general.restore_session.help"),
+                g.restore_session,
+                true,
+                false,
+                |g, v| g.restore_session = v,
+                c,
+                cx,
+            ),
+            self.flag_row(
                 "flag-scroll-on-input",
                 t("general.scroll_on_input.title"),
                 t("general.scroll_on_input.help"),

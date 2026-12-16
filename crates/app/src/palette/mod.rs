@@ -76,6 +76,7 @@ pub(crate) const FLAGS: &[Flag] = &[
     ),
     flag!("general.copy_on_select.title", copy_on_select),
     flag!("general.clipboard_write.title", allow_clipboard_write),
+    flag!("general.restore_session.title", restore_session),
     flag!("general.scroll_on_input.title", scroll_on_input),
     flag!("general.bell.title", bell_attention),
     flag!("general.new_tab_after.title", new_tab_after_current),

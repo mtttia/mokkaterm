@@ -56,7 +56,7 @@ docs/                       Project specification and screenshots
 website/                    This site (Astro + Starlight)
 ```
 
-The workspace model is separate from the GUI and includes validation and serialization. The current app uses the in-memory layout; having the model does not mean session restore exists in the interface.
+The workspace model is separate from the GUI and includes validation and serialization. The app works on the in-memory layout and saves it with this model, in a single workspace, so that the next launch can rebuild it with new shells.
 
 ## Interface strings
 

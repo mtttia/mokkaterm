@@ -46,6 +46,7 @@ review_paste_multiline_only = false  # review only text with a line break (needs
 confirm_close_running = true   # ask before closing a terminal that is running a process
 confirm_close_always = false   # also ask when the shell is idle (needs confirm_close_running)
 confirm_quit_running = true    # ask before quitting while a process is running
+restore_session = true         # reopen tabs and panes at launch
 copy_on_select = false         # copy the selection as soon as you release the mouse
 allow_clipboard_write = true   # let programs write to the clipboard (OSC 52)
 bell_attention = true          # bounce the Dock icon on the terminal bell
