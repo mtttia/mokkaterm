@@ -855,28 +855,43 @@ fn processes_of_other_sessions_are_left_alone() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Set for the copy of this test binary that stands in for an agent.
+const STAND_IN: &str = "MOKKATERM_STAND_IN";
+
+/// Not a test of its own: the program started by `an_agent_running_in_a_shell_is_found`.
+#[test]
+fn stands_in_for_an_agent() {
+    if std::env::var_os(STAND_IN).is_some() {
+        thread::sleep(Duration::from_secs(300));
+    }
+}
+
 #[test]
 fn an_agent_running_in_a_shell_is_found() -> anyhow::Result<()> {
     use mokkaterm_pty::activity::{Agent, shells_agents};
-    // A program called `claude` (a copy of `sleep`, as the native binary is a program of
-    // that name) started by a shell, and a shell with nothing of the kind.
+    // A program called `claude`, as the native binary is, started by a shell, and a shell
+    // with nothing of the kind. The program is a copy of this test binary: unlike a copy
+    // of a system program, it runs without being signed again.
     let dir = tempfile::tempdir()?;
     let program = dir.path().join("claude");
-    std::fs::copy("/bin/sleep", &program)?;
-    // A copy of a system program has lost its signature, which macOS requires to run it.
-    if cfg!(target_os = "macos") {
-        let status = std::process::Command::new("codesign")
-            .args(["--force", "--sign", "-"])
-            .arg(&program)
-            .output()?
-            .status;
-        assert!(status.success(), "codesign failed");
-    }
-    let script = format!("{} 300 & echo $!; wait", program.display());
+    std::fs::copy(std::env::current_exe()?, &program)?;
+    let script = format!(
+        "{STAND_IN}=1 '{}' --exact stands_in_for_an_agent >/dev/null 2>&1 & echo $!; wait",
+        program.display()
+    );
     let (agent_shell, _job) = spawn_printing_pid(&script)?;
     let (plain_shell, _other) = spawn_printing_pid("sleep 300 & echo $!; wait")?;
-    let found = shells_agents(&[agent_shell.process_id(), plain_shell.process_id(), None]);
-    assert_eq!(found, vec![Some(Agent::Claude), None, None]);
+    let shells = [agent_shell.process_id(), plain_shell.process_id(), None];
+    let expected = vec![Some(Agent::Claude), None, None];
+    // The pid is printed as soon as the shell has forked, which can be before the forked
+    // process has become the program: look again until it has.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut found = shells_agents(&shells);
+    while found != expected && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(50));
+        found = shells_agents(&shells);
+    }
+    assert_eq!(found, expected);
     drop(agent_shell);
     drop(plain_shell);
     Ok(())
