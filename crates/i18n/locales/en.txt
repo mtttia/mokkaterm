@@ -5,6 +5,28 @@
 tab.default_name = Terminal {number}
 pane.default_name = Pane {number}
 menu.quit = Quit MokkaTerm
+menu.about = About MokkaTerm
+menu.settings = Settings…
+menu.services = Services
+menu.hide = Hide MokkaTerm
+menu.hide_others = Hide Others
+menu.show_all = Show All
+menu.shell = Shell
+menu.edit = Edit
+menu.view = View
+menu.window = Window
+menu.cut = Cut
+menu.copy = Copy
+menu.paste = Paste
+menu.select_all = Select All
+menu.find = Find…
+menu.clear = Clear
+menu.full_screen = Toggle Full Screen
+menu.minimize = Minimize
+menu.zoom = Zoom
+
+# --- Files dropped on a pane
+drop.rejected = A file name with control characters cannot be typed
 
 # --- Errors shown in the window
 error.open_session = Could not open the session: {error}
@@ -257,6 +279,7 @@ group.view = Appearance
 
 action.tab.new = New tab
 action.tab.close = Close tab
+action.tab.reopen = Reopen closed tab
 action.tab.rename = Rename tab
 action.tab.next = Next tab
 action.tab.previous = Previous tab
@@ -276,6 +299,7 @@ action.pane.move_previous = Move pane backward
 action.pane.grow = Grow pane
 action.pane.shrink = Shrink pane
 action.search.find = Find in the output and scrollback
+action.terminal.clear = Clear screen and scrollback
 action.prompt.previous = Go to the previous prompt
 action.prompt.next = Go to the next prompt
 action.output.select = Select the output of the last command

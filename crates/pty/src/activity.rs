@@ -155,6 +155,20 @@ impl Agent {
     }
 }
 
+/// The directory the process `pid` is in, when the system tells. Unlike OSC 7 it needs
+/// nothing from the shell. Reads one process, so it is quick enough for the UI thread.
+pub fn process_directory(pid: u32) -> Option<std::path::PathBuf> {
+    use sysinfo::UpdateKind;
+    let pid = Pid::from_u32(pid);
+    let mut system = System::new();
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[pid]),
+        ProcessRefreshKind::new().with_cwd(UpdateKind::Always),
+    );
+    let directory = system.process(pid)?.cwd()?.to_path_buf();
+    directory.is_dir().then_some(directory)
+}
+
 /// Which agent, if any, runs in the session of each shell. One entry per shell; `None`
 /// when none does or the shell is unknown. Run this off the UI thread.
 pub fn shells_agents(shells: &[Option<u32>]) -> Vec<Option<Agent>> {
@@ -202,6 +216,14 @@ pub fn shells_agents(shells: &[Option<u32>]) -> Vec<Option<Agent>> {
 #[cfg(test)]
 mod tests {
     use super::Agent;
+
+    #[test]
+    fn the_directory_of_a_process_is_read_from_the_system() {
+        let here = std::env::current_dir().unwrap().canonicalize().unwrap();
+        let found = super::process_directory(std::process::id()).unwrap();
+        assert_eq!(found.canonicalize().unwrap(), here);
+        assert_eq!(super::process_directory(u32::MAX - 1), None);
+    }
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|a| (*a).to_owned()).collect()

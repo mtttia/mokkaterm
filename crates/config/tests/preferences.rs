@@ -435,3 +435,37 @@ fn option_as_alt_and_notification_flags_round_trip() -> anyhow::Result<()> {
     assert_eq!(Preferences::load(&path)?, prefs);
     Ok(())
 }
+
+#[test]
+fn keys_of_the_newer_actions_give_way_to_a_shortcut_already_using_them() -> anyhow::Result<()> {
+    use mokkaterm_config::shortcuts::{Chord, conflict, effective};
+    let mac = cfg!(target_os = "macos");
+    for (id, keys) in [
+        ("terminal.clear", if mac { "cmd+k" } else { "ctrl+shift+k" }),
+        (
+            "tab.reopen",
+            if mac {
+                "cmd+shift+t"
+            } else {
+                "ctrl+alt+shift+t"
+            },
+        ),
+    ] {
+        // A file that already gave these keys to another action stays valid.
+        let preferences = Preferences::parse(&format!("[shortcuts]\n'mode.tab' = '{keys}'\n"))?;
+        let bindings = effective(&preferences.shortcuts, mac);
+        let of = |wanted: &str| {
+            bindings
+                .iter()
+                .find(|(spec, _)| spec.id == wanted)
+                .map(|(_, chords)| chords.clone())
+                .unwrap_or_default()
+        };
+        assert_eq!(of("mode.tab"), [Chord::parse(keys)?]);
+        assert!(of(id).is_empty(), "{id}");
+        // With the keys free, the settings still refuse to give them away twice.
+        let taken = conflict(&Default::default(), mac, "mode.tab", &Chord::parse(keys)?);
+        assert_eq!(taken.map(|spec| spec.id), Some(id));
+    }
+    Ok(())
+}

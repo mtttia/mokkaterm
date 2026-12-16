@@ -21,6 +21,7 @@ use platform::{
 use portable_pty::{CommandBuilder, PtySize};
 
 mod agent;
+mod app_menu;
 mod bindings;
 mod keyboard;
 mod metrics;
@@ -95,13 +96,13 @@ fn main() -> anyhow::Result<()> {
         // A native menu bar is required for macOS to reveal the menu bar (clock and
         // status icons) when the pointer reaches the top edge in full screen.
         cx.on_action(|_: &Quit, cx| cx.quit());
-        cx.set_menus(vec![gpui::Menu {
-            name: "MokkaTerm".into(),
-            items: vec![gpui::MenuItem::action(t("menu.quit"), Quit)],
-        }]);
+        cx.on_action(|_: &app_menu::Hide, cx| cx.hide());
+        cx.on_action(|_: &app_menu::HideOthers, cx| cx.hide_other_apps());
+        cx.on_action(|_: &app_menu::ShowAll, cx| cx.unhide_other_apps());
         if cfg!(target_os = "macos") {
             cx.bind_keys([gpui::KeyBinding::new("cmd-q", Quit, None)]);
         }
+        app_menu::install(cx, &Bindings::new(&preferences));
         cx.on_window_closed(|cx| {
             if cx.windows().is_empty() {
                 cx.quit()
@@ -182,6 +183,8 @@ fn main() -> anyhow::Result<()> {
                         tab_scroll: gpui::ScrollHandle::new(),
                         closing_tabs: Default::default(),
                         closing_panes: Default::default(),
+                        closed_tabs: Default::default(),
+                        context_menu: None,
                         quitting: false,
                         mode: CommandMode::Normal,
                         starting: false,

@@ -2,7 +2,9 @@ use crate::*;
 
 mod activity;
 mod attention;
+mod closed;
 mod config_reset;
+mod context_menu;
 mod keys;
 mod palette;
 mod panes;
@@ -14,6 +16,8 @@ mod tabs;
 
 pub(crate) use activity::*;
 pub(crate) use attention::*;
+pub(crate) use closed::*;
+pub(crate) use context_menu::*;
 pub(crate) use palette::CommandPalette;
 pub(crate) use paste::*;
 
@@ -37,6 +41,10 @@ pub(crate) struct Root {
     pub(crate) tab_scroll: gpui::ScrollHandle,
     pub(crate) closing_tabs: std::collections::HashSet<u64>,
     pub(crate) closing_panes: std::collections::HashSet<PaneId>,
+    /// Closed tabs that can be opened again, the latest last.
+    pub(crate) closed_tabs: Vec<ClosedTab>,
+    /// The menu of a right click, while it is open.
+    pub(crate) context_menu: Option<ContextMenu>,
     /// A quit confirmation is being worked out or shown.
     pub(crate) quitting: bool,
     pub(crate) mode: CommandMode,

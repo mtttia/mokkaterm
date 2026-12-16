@@ -12,6 +12,10 @@ sidebar:
 - Copy with `Cmd-C` (`Ctrl-Shift-C` on Linux).
 - When a program enables mouse reporting the wheel goes to the program; hold `Shift` to select text or scroll the terminal history instead. In the alternate screen with alternate scroll on, the wheel sends the up and down arrows.
 
+## Dropping files
+
+Drag files or folders onto a pane to type their paths, escaped for the shell and separated by spaces. Nothing runs until you press `Enter`, so a drop is not reviewed like a paste. A name with control characters (a newline, for instance) is refused.
+
 ## Paste confirmation
 
 ![The paste confirmation dialog](/mokkaterm/shots/paste-dialog.png)

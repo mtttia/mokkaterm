@@ -9,6 +9,7 @@ use mokkaterm_config::{
 pub enum GlobalShortcut {
     NewTab,
     CloseTab,
+    ReopenTab,
     NextTab,
     PreviousTab,
     Settings,
@@ -38,12 +39,14 @@ pub enum GlobalShortcut {
     PromptNext,
     SelectOutput,
     CommandPalette,
+    ClearTerminal,
 }
 
 /// Every action with its configuration id.
-const IDS: [(GlobalShortcut, &str); 31] = [
+const IDS: [(GlobalShortcut, &str); 33] = [
     (GlobalShortcut::NewTab, "tab.new"),
     (GlobalShortcut::CloseTab, "tab.close"),
+    (GlobalShortcut::ReopenTab, "tab.reopen"),
     (GlobalShortcut::RenameTab, "tab.rename"),
     (GlobalShortcut::NextTab, "tab.next"),
     (GlobalShortcut::PreviousTab, "tab.previous"),
@@ -68,6 +71,7 @@ const IDS: [(GlobalShortcut, &str); 31] = [
     (GlobalShortcut::FontIncrease, "font.increase"),
     (GlobalShortcut::FontDecrease, "font.decrease"),
     (GlobalShortcut::Find, "search.find"),
+    (GlobalShortcut::ClearTerminal, "terminal.clear"),
     (GlobalShortcut::PromptPrevious, "prompt.previous"),
     (GlobalShortcut::PromptNext, "prompt.next"),
     (GlobalShortcut::SelectOutput, "output.select"),
@@ -96,6 +100,7 @@ impl GlobalShortcut {
                 | Self::PromptPrevious
                 | Self::PromptNext
                 | Self::SelectOutput
+                | Self::ClearTerminal
         )
     }
     #[cfg(test)]
@@ -147,12 +152,16 @@ impl Bindings {
             })
             .map(|(action, _)| *action)
     }
-    /// The first binding of an action, formatted for display.
-    pub fn label(&self, action: GlobalShortcut) -> String {
+    /// The first binding of an action.
+    pub fn chord(&self, action: GlobalShortcut) -> Option<&Chord> {
         self.entries
             .iter()
             .find(|(a, _)| *a == action)
             .and_then(|(_, chords)| chords.first())
+    }
+    /// The first binding of an action, formatted for display.
+    pub fn label(&self, action: GlobalShortcut) -> String {
+        self.chord(action)
             .map(|chord| chord.display(self.mac))
             .unwrap_or_default()
     }

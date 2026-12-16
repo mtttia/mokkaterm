@@ -115,6 +115,13 @@ impl Root {
         {
             self.paste_dialog = None;
         }
+        if self
+            .context_menu
+            .as_ref()
+            .is_some_and(|menu| menu.pane == pane)
+        {
+            self.context_menu = None;
+        }
         let was_active = index == self.active;
         if self.tabs[index].panes.len() == 1 {
             self.tabs.remove(index);
@@ -193,6 +200,7 @@ impl Root {
             && self.mode == CommandMode::Normal
             && self.rename_tab.is_none()
             && self.rename_pane.is_none()
+            && self.context_menu.is_none()
         {
             if let Some(tab) = self.tabs.get(self.active)
                 && let Some(view) = tab.panes.get(&tab.focused)
@@ -210,6 +218,28 @@ impl Root {
             tab.focused = pane;
             self.focus_active(window, cx);
             cx.notify();
+        }
+    }
+    /// Files dropped on `pane`: it takes the focus and their paths are typed into it.
+    pub(crate) fn drop_on_pane(
+        &mut self,
+        pane: PaneId,
+        paths: &[std::path::PathBuf],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.paste_dialog.is_some() || self.palette.is_some() {
+            return;
+        }
+        self.context_menu = None;
+        self.mode = CommandMode::Normal;
+        self.focus_pane(pane, window, cx);
+        if let Some(view) = self
+            .tabs
+            .get(self.active)
+            .and_then(|tab| tab.panes.get(&pane))
+        {
+            view.update(cx, |view, cx| view.drop_paths(paths, cx));
         }
     }
     pub(crate) fn enter_mode(

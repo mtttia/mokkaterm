@@ -110,3 +110,53 @@ fn search_matches_are_highlighted_and_the_current_one_stands_out() {
             .all(|run| run.style.background != MATCH_BACKGROUND)
     );
 }
+
+#[test]
+fn a_program_can_ask_for_a_bar_or_an_underline_cursor() {
+    let mut terminal = Terminal::new(Size {
+        columns: 20,
+        lines: 3,
+    })
+    .unwrap();
+    terminal.advance(b"ab\r\ncd");
+    // The block is drawn by recolouring its cell, not on top of it.
+    assert_eq!(cursor_mark(&terminal, 3, 10., 20.), None);
+    let inverted = |terminal: &Terminal| {
+        line_runs(terminal, 1, 20, 0, 0xffffff, 0x00ff00, false)
+            .iter()
+            .any(|run| run.style.background == 0x00ff00)
+    };
+    assert!(inverted(&terminal));
+
+    terminal.advance(b"\x1b[6 q");
+    let bar = cursor_mark(&terminal, 3, 10., 20.).unwrap();
+    assert_eq!((bar.x, bar.y, bar.width, bar.height), (20., 20., 2., 20.));
+    assert!(!inverted(&terminal));
+
+    terminal.advance(b"\x1b[4 q");
+    let line = cursor_mark(&terminal, 3, 10., 20.).unwrap();
+    assert_eq!(
+        (line.x, line.y, line.width, line.height),
+        (20., 38., 10., 2.)
+    );
+
+    // Hidden by the program: no cursor at all. Then back to the default block.
+    terminal.advance(b"\x1b[?25l");
+    assert_eq!(cursor_mark(&terminal, 3, 10., 20.), None);
+    terminal.advance(b"\x1b[?25h\x1b[0 q");
+    assert_eq!(cursor_mark(&terminal, 3, 10., 20.), None);
+    assert!(inverted(&terminal));
+}
+
+#[test]
+fn a_bar_cursor_scrolled_out_of_the_view_is_not_drawn() {
+    let mut terminal = Terminal::new(Size {
+        columns: 20,
+        lines: 3,
+    })
+    .unwrap();
+    terminal.advance(b"\x1b[6 q1\r\n2\r\n3\r\n4\r\n5");
+    assert!(cursor_mark(&terminal, 3, 10., 20.).is_some());
+    terminal.scroll(2);
+    assert_eq!(cursor_mark(&terminal, 3, 10., 20.), None);
+}

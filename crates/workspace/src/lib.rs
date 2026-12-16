@@ -412,6 +412,21 @@ impl Layout {
         *self = candidate;
         Ok(())
     }
+    /// Give every pane new ids, as when a closed tab is opened again with new sessions.
+    /// `id` is asked once for each pane, in layout order.
+    pub fn renumber(&mut self, id: &mut impl FnMut(PaneId) -> (PaneId, SessionId)) {
+        match self {
+            Self::Pane {
+                pane_id,
+                session_id,
+                ..
+            } => (*pane_id, *session_id) = id(*pane_id),
+            Self::Split { first, second, .. } => {
+                first.renumber(id);
+                second.renumber(id);
+            }
+        }
+    }
     pub fn first_pane(&self) -> PaneId {
         match self {
             Self::Pane { pane_id, .. } => *pane_id,

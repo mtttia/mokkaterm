@@ -1,4 +1,5 @@
 use crate::*;
+use alacritty_terminal::vte::ansi::CursorShape;
 
 /// Shells emit glyphs rather than font names. Prefer an installed monospace Nerd Font
 /// for automatic selection; never replace an explicit user preference.
@@ -113,6 +114,57 @@ pub(crate) struct CellRun {
     pub(crate) style: RunStyle,
 }
 
+/// Thickness of the bar, underline and outline cursors.
+const CURSOR_STROKE: f32 = 2.;
+
+/// A cursor drawn over its cell: the shapes other than the block, which a program asks
+/// for with DECSCUSR (`CSI n SP q`). The position is relative to the first cell.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct CursorMark {
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+    /// Only the border is drawn.
+    pub(crate) hollow: bool,
+}
+
+pub(crate) fn cursor_mark(
+    terminal: &Terminal,
+    rows: usize,
+    cell_w: f32,
+    cell_h: f32,
+) -> Option<CursorMark> {
+    let term = terminal.term();
+    let renderable = term.renderable_content();
+    let cursor = renderable.cursor;
+    let row = cursor.point.line.0 + renderable.display_offset as i32;
+    if row < 0 || row >= rows as i32 {
+        return None;
+    }
+    let wide = term.grid()[cursor.point].flags.contains(Flags::WIDE_CHAR);
+    let width = if wide { cell_w * 2. } else { cell_w };
+    let (x, y) = (cursor.point.column.0 as f32 * cell_w, row as f32 * cell_h);
+    let mark = |y, width, height, hollow| CursorMark {
+        x,
+        y,
+        width,
+        height,
+        hollow,
+    };
+    match cursor.shape {
+        CursorShape::Beam => Some(mark(y, CURSOR_STROKE, cell_h, false)),
+        CursorShape::Underline => Some(mark(
+            y + cell_h - CURSOR_STROKE,
+            width,
+            CURSOR_STROKE,
+            false,
+        )),
+        CursorShape::HollowBlock => Some(mark(y, width, cell_h, true)),
+        CursorShape::Block | CursorShape::Hidden => None,
+    }
+}
+
 pub(crate) fn line_runs(
     terminal: &Terminal,
     row: usize,
@@ -133,11 +185,8 @@ pub(crate) fn line_runs(
             Column(column),
         );
         let cell = &grid[point];
-        let cursor = renderable.cursor.point == point
-            && !matches!(
-                renderable.cursor.shape,
-                alacritty_terminal::vte::ansi::CursorShape::Hidden
-            );
+        let cursor =
+            renderable.cursor.point == point && renderable.cursor.shape == CursorShape::Block;
         let override_color = |c: Color, default| match c {
             Color::Named(n) => {
                 term.colors()[n].map_or_else(|| palette_color(c, default, ghostty), rgb_to_u32)
@@ -218,6 +267,7 @@ impl Render for View {
         let (background, foreground, cursor_color) =
             (palette.background, palette.foreground, palette.cursor);
         let mut body = div()
+            .relative()
             .flex()
             .flex_col()
             .font(self.font.clone())
@@ -252,6 +302,19 @@ impl Render for View {
                 );
             }
             body = body.child(row);
+        }
+        if let Some(mark) = cursor_mark(&self.terminal, self.rows, self.cell_w, self.cell_h) {
+            let color = rgb(cursor_color);
+            body = body.child(
+                div()
+                    .absolute()
+                    .left(px(mark.x))
+                    .top(px(mark.y))
+                    .w(px(mark.width))
+                    .h(px(mark.height))
+                    .when(!mark.hollow, |d| d.bg(color))
+                    .when(mark.hollow, |d| d.border_1().border_color(color)),
+            );
         }
         div()
             .key_context("MokkaTerminal")

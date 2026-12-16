@@ -126,10 +126,10 @@ impl View {
                 && k.modifiers.control
                 && k.modifiers.shift
                 && k.key == "c");
+        // Stopping here keeps the menu bar, which shows the same keys, from doing it again.
         if copy {
-            if let Some(text) = self.terminal.selected_text() {
-                cx.write_to_clipboard(ClipboardItem::new_string(text));
-            }
+            self.copy_selection(cx);
+            cx.stop_propagation();
             return;
         }
         let paste = (cfg!(target_os = "macos") && k.modifiers.platform && k.key == "v")
@@ -138,9 +138,8 @@ impl View {
                 && k.modifiers.shift
                 && k.key == "v");
         if paste {
-            if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                cx.emit(PasteRequested(text));
-            }
+            self.paste_clipboard(cx);
+            cx.stop_propagation();
             return;
         }
         if let Some(bytes) = keyboard::encode(
@@ -154,6 +153,53 @@ impl View {
             self.write_input(bytes);
             cx.notify();
         }
+    }
+
+    pub(crate) fn copy_selection(&mut self, cx: &mut Context<Self>) {
+        if let Some(text) = self.terminal.selected_text() {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
+    }
+
+    pub(crate) fn paste_clipboard(&mut self, cx: &mut Context<Self>) {
+        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+            cx.emit(PasteRequested(text));
+        }
+    }
+
+    /// Type the paths of files dropped on the pane. A drop is deliberate and the text holds
+    /// no newline, so it is not reviewed like a paste.
+    pub(crate) fn drop_paths(&mut self, paths: &[std::path::PathBuf], cx: &mut Context<Self>) {
+        let bracketed = self
+            .terminal
+            .term()
+            .mode()
+            .contains(TermMode::BRACKETED_PASTE);
+        let Some(bytes) = dropped_paths_text(paths).and_then(|text| paste_bytes(&text, bracketed))
+        else {
+            self.show_notice(t("drop.rejected"), cx);
+            return;
+        };
+        if self.preferences.general.scroll_on_input {
+            self.terminal.scroll_to_bottom();
+        }
+        self.write_input(bytes);
+        cx.notify();
+    }
+
+    /// Forget the screen above the line being typed and the scrollback.
+    pub(crate) fn clear(&mut self, cx: &mut Context<Self>) {
+        if self.terminal.clear() {
+            self.hover_link = None;
+            cx.notify();
+        }
+    }
+
+    /// The directory of this pane's shell: what it reported, or else what the system says
+    /// about its process.
+    pub(crate) fn working_directory(&self) -> Option<std::path::PathBuf> {
+        self.current_directory()
+            .or_else(|| mokkaterm_pty::activity::process_directory(self.session.process_id()?))
     }
 
     pub(crate) fn point_for_mouse(&self, point: gpui::Point<gpui::Pixels>) -> Point {

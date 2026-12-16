@@ -344,3 +344,26 @@ fn typing_into_a_field_appends_deletes_and_respects_the_limit() {
     ));
     assert_eq!(text, "a");
 }
+
+#[test]
+fn dropped_files_are_typed_as_escaped_paths() {
+    let paths = |list: &[&str]| {
+        list.iter()
+            .map(std::path::PathBuf::from)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        dropped_paths_text(&paths(&["/tmp/a.txt"])).as_deref(),
+        Some("/tmp/a.txt ")
+    );
+    assert_eq!(
+        dropped_paths_text(&paths(&["/My Files/it's (1).png", "/tmp/$HOME;rm"])).as_deref(),
+        Some(r"/My\ Files/it\'s\ \(1\).png /tmp/\$HOME\;rm ")
+    );
+    assert_eq!(
+        dropped_paths_text(&paths(&["/tmp/caffè\\crema"])).as_deref(),
+        Some("/tmp/caffè\\\\crema ")
+    );
+    // A newline in a name would run what follows it.
+    assert_eq!(dropped_paths_text(&paths(&["/tmp/ok", "/tmp/a\nrm"])), None);
+}

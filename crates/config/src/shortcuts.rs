@@ -242,6 +242,12 @@ pub const GROUP_VIEW: &str = "view";
 pub const ACTIONS: &[ActionSpec] = &[
     action!("tab.new", GROUP_TAB, ["cmd+t"], ["ctrl+shift+t"]),
     action!("tab.close", GROUP_TAB, ["cmd+w"], ["ctrl+shift+w"]),
+    action!(
+        "tab.reopen",
+        GROUP_TAB,
+        ["cmd+shift+t"],
+        ["ctrl+alt+shift+t"]
+    ),
     action!("tab.rename", GROUP_TAB, ["cmd+shift+r"], ["ctrl+shift+r"]),
     action!(
         "tab.next",
@@ -341,6 +347,7 @@ pub const ACTIONS: &[ActionSpec] = &[
         ["ctrl+alt+down"]
     ),
     action!("search.find", GROUP_SEARCH, ["cmd+f"], ["ctrl+shift+f"]),
+    action!("terminal.clear", GROUP_SHELL, ["cmd+k"], ["ctrl+shift+k"]),
     action!(
         "prompt.previous",
         GROUP_SHELL,
@@ -398,6 +405,11 @@ pub const FIXED: &[(&str, &str, &str)] = &[
     ("exit_menu", "Esc / Enter", "Esc / Enter"),
 ];
 
+/// Actions added after a first release. A configuration written before them may already use
+/// their keys for something else, so their defaults give way to the user's choice instead of
+/// making the file invalid.
+const YIELDING: &[&str] = &["tab.reopen", "terminal.clear"];
+
 /// Effective bindings of every action for a platform: the user override (a
 /// single chord) replaces the defaults.
 pub fn effective(
@@ -409,7 +421,17 @@ pub fn effective(
         .map(|spec| {
             let chords = match overrides.get(spec.id).and_then(|c| Chord::parse(c).ok()) {
                 Some(chord) => vec![chord],
-                None => spec.defaults(mac),
+                None => {
+                    let mut defaults = spec.defaults(mac);
+                    if YIELDING.contains(&spec.id) {
+                        defaults.retain(|chord| {
+                            !overrides
+                                .values()
+                                .any(|text| Chord::parse(text).is_ok_and(|taken| taken == *chord))
+                        });
+                    }
+                    defaults
+                }
             };
             (spec, chords)
         })

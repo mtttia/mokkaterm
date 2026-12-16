@@ -21,6 +21,22 @@ impl Render for Root {
                     cx.quit();
                 }
             }))
+            .on_action(
+                cx.listener(|root, action: &app_menu::MenuCommand, window, cx| {
+                    root.menu_command(action, window, cx)
+                }),
+            )
+            .on_action(cx.listener(|root, _: &gpui_component::input::Copy, _, cx| {
+                root.menu_clipboard(false, cx)
+            }))
+            .on_action(
+                cx.listener(|root, _: &gpui_component::input::Paste, _, cx| {
+                    root.menu_clipboard(true, cx)
+                }),
+            )
+            .on_action(|_: &app_menu::Minimize, window, _| window.minimize_window())
+            .on_action(|_: &app_menu::Zoom, window, _| window.zoom_window())
+            .on_action(|_: &app_menu::FullScreen, window, _| window.toggle_fullscreen())
             .on_mouse_move(cx.listener(|root, event: &MouseMoveEvent, window, cx| {
                 if root.opacity_drag.is_some() && event.pressed_button == Some(MouseButton::Left) {
                     root.opacity_from_pointer(event.position.x, window, cx);
@@ -47,6 +63,9 @@ impl Render for Root {
             );
         root = self.body(root, chrome, window, cx);
         root = root.child(self.status_bar(chrome, cx));
+        if let Some(menu) = &self.context_menu {
+            root = root.child(self.context_menu_view(menu, chrome, window, cx));
+        }
         if let Some(palette) = &self.palette {
             root = root.child(self.palette_view(palette, chrome, cx));
         }
@@ -266,6 +285,21 @@ impl Root {
                             MouseButton::Left,
                             cx.listener(move |root, _, window, cx| root.focus_pane(id, window, cx)),
                         )
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(move |root, event: &MouseDownEvent, window, cx| {
+                                root.open_context_menu(id, event.position, window, cx)
+                            }),
+                        )
+                        // Files dragged from the Finder or elsewhere type their paths.
+                        .drag_over::<gpui::ExternalPaths>(move |style, _, _, _| {
+                            style.border_color(rgb(accent))
+                        })
+                        .on_drop(cx.listener(
+                            move |root, paths: &gpui::ExternalPaths, window, cx| {
+                                root.drop_on_pane(id, paths.paths(), window, cx)
+                            },
+                        ))
                         .when(tab.panes.len() > 1, |pane| {
                             let name = self
                                 .rename_pane

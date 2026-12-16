@@ -419,3 +419,29 @@ fn joining_layouts_keeps_every_pane_and_rejects_collisions() -> anyhow::Result<(
     assert_eq!(target, snapshot);
     Ok(())
 }
+
+#[test]
+fn renumbering_keeps_the_shape_and_asks_once_for_each_pane() {
+    let mut layout = pane(1);
+    layout
+        .split(
+            PaneId(1),
+            Axis::Vertical,
+            0.3,
+            PaneId(2),
+            SessionId(2),
+            SessionDescriptor::default(),
+        )
+        .unwrap();
+    let mut asked = Vec::new();
+    layout.renumber(&mut |old| {
+        asked.push(old);
+        (PaneId(old.0 + 10), SessionId(old.0 + 20))
+    });
+    assert_eq!(asked, [PaneId(1), PaneId(2)]);
+    assert!(layout.contains_pane(PaneId(11)) && layout.contains_pane(PaneId(12)));
+    let Layout::Split { ratio, axis, .. } = &layout else {
+        panic!("{layout:?}");
+    };
+    assert_eq!((*ratio, *axis), (0.3, Axis::Vertical));
+}

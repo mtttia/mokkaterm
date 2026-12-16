@@ -64,6 +64,7 @@ impl Root {
         self.mode = CommandMode::Normal;
         self.rename_tab = None;
         self.rename_pane = None;
+        self.context_menu = None;
         self.palette = Some(CommandPalette::new(palette::entries(
             &self.preferences,
             &self.bindings,
@@ -170,6 +171,7 @@ impl Root {
                 self.ui.message = None;
                 cx.notify();
             }
+            Do::Copy | Do::Paste => self.menu_clipboard(action == Do::Paste, cx),
             Do::Quit => {
                 if self.request_quit(window, cx) {
                     cx.quit();

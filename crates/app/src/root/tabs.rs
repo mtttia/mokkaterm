@@ -63,6 +63,7 @@ impl Root {
             self.active = index;
             self.tab_scroll.scroll_to_item(index);
             self.settings = false;
+            self.context_menu = None;
             self.focus_active(window, cx);
             cx.notify();
         }
@@ -121,6 +122,7 @@ impl Root {
             self.rename_tab = None;
             self.rename_pane = None;
         }
+        self.remember_tab(index, cx);
         self.tabs.remove(index);
         let Some(active) = active_index_after_removing_tab(self.active, index, self.tabs.len())
         else {

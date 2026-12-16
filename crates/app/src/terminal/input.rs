@@ -35,6 +35,28 @@ pub(crate) fn paste_bytes(text: &str, bracketed: bool) -> Option<Vec<u8>> {
     }
 }
 
+/// What dropping files on a pane types: their paths, escaped for the shell the way the
+/// other macOS terminals do, each followed by a space. `None` when a name cannot be typed
+/// safely: one with control characters (a newline would run a command) or not UTF-8.
+pub(crate) fn dropped_paths_text(paths: &[std::path::PathBuf]) -> Option<String> {
+    const SPECIAL: &str = " !\"#$&'()*,:;<=>?[\\]^`{|}~";
+    let mut text = String::new();
+    for path in paths {
+        let path = path.to_str()?;
+        if path.chars().any(char::is_control) {
+            return None;
+        }
+        for c in path.chars() {
+            if SPECIAL.contains(c) {
+                text.push('\\');
+            }
+            text.push(c);
+        }
+        text.push(' ');
+    }
+    Some(text)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum WheelRoute {
     History,
