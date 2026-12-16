@@ -19,7 +19,7 @@ impl Root {
         cx.spawn(async move |root, cx| {
             loop {
                 cx.background_executor().timer(ACTIVITY_INTERVAL).await;
-                let Ok((tabs, panes, watch_agents)) = root.update(cx, |root, cx| {
+                let Ok((tabs, panes, watch_agents, places)) = root.update(cx, |root, cx| {
                     let tabs = root
                         .tabs
                         .iter()
@@ -38,12 +38,28 @@ impl Root {
                         .flat_map(|tab| tab.panes.iter())
                         .map(|(pane, view)| (*pane, view.read(cx).session.process_id()))
                         .collect::<Vec<_>>();
-                    (tabs, panes, root.preferences.general.agent_notifications)
+                    // What each shell reported, else its process is asked off the UI thread.
+                    let places = root
+                        .tabs
+                        .iter()
+                        .filter(|_| root.preferences.general.restore_session)
+                        .flat_map(|tab| tab.panes.iter())
+                        .map(|(pane, view)| {
+                            let view = view.read(cx);
+                            (*pane, view.current_directory(), view.session.process_id())
+                        })
+                        .collect::<Vec<_>>();
+                    (
+                        tabs,
+                        panes,
+                        root.preferences.general.agent_notifications,
+                        places,
+                    )
                 }) else {
                     return;
                 };
                 let (ids, shells): (Vec<u64>, Vec<_>) = tabs.into_iter().unzip();
-                let (activity, agents) = cx
+                let (activity, agents, directories) = cx
                     .background_executor()
                     .spawn(async move {
                         let activity = mokkaterm_pty::activity::tabs_activity(&shells);
@@ -59,13 +75,23 @@ impl Root {
                         } else {
                             panes.iter().map(|(pane, _)| (*pane, None)).collect()
                         };
-                        (activity, agents)
+                        let directories: std::collections::HashMap<_, _> = places
+                            .into_iter()
+                            .filter_map(|(pane, reported, pid)| {
+                                let directory = reported
+                                    .or_else(|| mokkaterm_pty::activity::process_directory(pid?))?;
+                                Some((pane, directory))
+                            })
+                            .collect();
+                        (activity, agents, directories)
                     })
                     .await;
                 if root
                     .update(cx, |root, cx| {
                         root.apply_activity(&ids, &activity, cx);
                         root.apply_agents(&agents, cx);
+                        root.session.directories = directories;
+                        root.save_session(cx);
                     })
                     .is_err()
                 {

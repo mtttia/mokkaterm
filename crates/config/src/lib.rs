@@ -72,6 +72,11 @@ pub struct General {
     pub scroll_on_input: bool,
     /// Open new tabs right after the current one instead of at the end.
     pub new_tab_after_current: bool,
+    /// Open the tabs and panes of the last session at launch, with new shells in the
+    /// same directories. Written only when off, so that older versions can still read
+    /// a file that changes other settings.
+    #[serde(skip_serializing_if = "is_true")]
+    pub restore_session: bool,
     /// Open new tabs and panes in the directory the focused pane reports (OSC 7).
     pub inherit_directory: bool,
     /// What a tab shows until it is renamed.
@@ -116,6 +121,7 @@ impl Default for General {
             bell_attention: true,
             scroll_on_input: true,
             new_tab_after_current: false,
+            restore_session: true,
             inherit_directory: true,
             tab_names: TabNames::Directory,
             mark_long_commands: true,
@@ -126,6 +132,9 @@ impl Default for General {
             notify_tab: true,
         }
     }
+}
+fn is_true(value: &bool) -> bool {
+    *value
 }
 impl General {
     fn is_default(&self) -> bool {

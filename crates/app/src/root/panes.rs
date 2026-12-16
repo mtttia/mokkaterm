@@ -127,6 +127,7 @@ impl Root {
             self.tabs.remove(index);
             let Some(active) = active_index_after_removing_tab(self.active, index, self.tabs.len())
             else {
+                self.forget_session();
                 window.remove_window();
                 return;
             };

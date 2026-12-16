@@ -7,6 +7,7 @@ mod links;
 mod menus;
 mod modal;
 mod paint;
+mod session;
 mod shell;
 mod shortcuts;
 mod theme;

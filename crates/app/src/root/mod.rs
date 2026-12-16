@@ -12,6 +12,7 @@ mod panes;
 mod paste;
 mod prefs;
 mod render;
+mod session;
 mod shell;
 mod tabs;
 
@@ -22,6 +23,7 @@ pub(crate) use context_menu::*;
 pub(crate) use drag::*;
 pub(crate) use palette::CommandPalette;
 pub(crate) use paste::*;
+pub(crate) use session::*;
 
 pub(crate) struct Root {
     pub(crate) tabs: Vec<Tab>,
@@ -53,6 +55,8 @@ pub(crate) struct Root {
     pub(crate) starting: bool,
     pub(crate) preferences: Preferences,
     pub(crate) path: std::path::PathBuf,
+    /// The open tabs, saved for the next launch.
+    pub(crate) session: SessionStore,
     pub(crate) completions: Completions,
     pub(crate) focus: FocusHandle,
     pub(crate) error: Option<String>,

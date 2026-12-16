@@ -3565,6 +3565,7 @@ dependencies = [
  "objc2-foundation",
  "objc2-user-notifications",
  "portable-pty",
+ "tempfile",
 ]
 
 [[package]]

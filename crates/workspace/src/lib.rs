@@ -70,9 +70,29 @@ pub struct SessionDescriptor {
 #[serde(deny_unknown_fields)]
 pub struct Tab {
     pub id: TabId,
-    pub name: String,
+    /// The name the user gave; `None` while the tab shows its default one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The tab's counter, as in the default "Terminal N" name.
+    pub number: u64,
     pub focused: PaneId,
+    #[serde(default)]
+    pub maximized: bool,
+    /// The number the next pane created in this tab gets.
+    pub next_pane_number: u32,
     pub layout: Layout,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub panes: Vec<PaneLabel>,
+}
+/// What a pane is called.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PaneLabel {
+    pub pane: PaneId,
+    /// The pane's counter, as in the default "Pane N" name.
+    pub number: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -772,7 +792,13 @@ impl WorkspaceState {
                     tab.id.0 != 0 && tab_ids.insert(tab.id),
                     "invalid or duplicate tab id"
                 );
-                ensure!(!tab.name.trim().is_empty(), "empty tab name");
+                ensure!(
+                    tab.name
+                        .iter()
+                        .chain(tab.panes.iter().filter_map(|pane| pane.name.as_ref()))
+                        .all(|name| !name.trim().is_empty()),
+                    "empty tab or pane name"
+                );
                 tab.layout
                     .validate_node(0, &mut nodes, &mut pane_ids, &mut session_ids)?;
                 ensure!(
@@ -953,7 +979,7 @@ impl WorkspaceState {
                 .iter_mut()
                 .find(|t| t.id == tab)
                 .context("tab not found")?
-                .name = name;
+                .name = Some(name);
             Ok(())
         })
     }
@@ -1041,4 +1067,24 @@ impl WorkspaceState {
             .context("replacing workspace state")?;
         Ok(())
     }
+}
+
+/// Move a file that cannot be used out of the way, never deleting it: next to it, with a
+/// `.broken` suffix (`.broken-2`, `.broken-3`… when that name is taken).
+pub fn set_aside(path: &Path) -> Result<PathBuf> {
+    let name = path.file_name().context("state path has no file name")?;
+    let aside = (1..)
+        .map(|number| {
+            let mut aside = name.to_os_string();
+            aside.push(".broken");
+            if number > 1 {
+                aside.push(format!("-{number}"));
+            }
+            path.with_file_name(aside)
+        })
+        .find(|aside| !aside.exists())
+        .context("no free name to move the state file to")?;
+    fs::rename(path, &aside)
+        .with_context(|| format!("moving {} to {}", path.display(), aside.display()))?;
+    Ok(aside)
 }

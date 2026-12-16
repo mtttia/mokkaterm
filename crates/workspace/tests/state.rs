@@ -1,6 +1,6 @@
 use mokkaterm_workspace::{
-    Axis, Layout, PaneId, SessionDescriptor, SessionId, Tab, TabId, VERSION, Workspace,
-    WorkspaceId, WorkspaceState,
+    Axis, Layout, PaneId, PaneLabel, SessionDescriptor, SessionId, Tab, TabId, VERSION, Workspace,
+    WorkspaceId, WorkspaceState, set_aside,
 };
 
 fn pane(n: u64) -> Layout {
@@ -20,9 +20,13 @@ fn state() -> WorkspaceState {
             active_tab: TabId(1),
             tabs: vec![Tab {
                 id: TabId(1),
-                name: "Shell".into(),
+                name: Some("Shell".into()),
+                number: 1,
                 focused: PaneId(1),
+                maximized: false,
+                next_pane_number: 2,
                 layout: pane(1),
+                panes: Vec::new(),
             }],
         }],
     }
@@ -144,9 +148,13 @@ fn workspace_and_tab_operations_preserve_invariants() -> anyhow::Result<()> {
         active_tab: TabId(2),
         tabs: vec![Tab {
             id: TabId(2),
-            name: "Second".into(),
+            name: Some("Second".into()),
+            number: 1,
             focused: PaneId(2),
+            maximized: false,
+            next_pane_number: 2,
             layout: pane(2),
+            panes: Vec::new(),
         }],
     };
     s.create_workspace(other)?;
@@ -154,9 +162,13 @@ fn workspace_and_tab_operations_preserve_invariants() -> anyhow::Result<()> {
     s.switch_workspace(WorkspaceId(1))?;
     let new_tab = Tab {
         id: TabId(3),
-        name: "logs".into(),
+        name: Some("logs".into()),
+        number: 1,
         focused: PaneId(3),
+        maximized: false,
+        next_pane_number: 2,
         layout: pane(3),
+        panes: Vec::new(),
     };
     s.create_tab(WorkspaceId(1), new_tab)?;
     s.rename_tab(WorkspaceId(1), TabId(3), "Logs".into())?;
@@ -523,4 +535,59 @@ fn a_dragged_divider_leaves_room_on_both_sides() {
     assert!(!layout.move_divider(&[false], 400., (1000, 600), (80, 60)));
     assert!(!layout.move_divider(&[], f32::NAN, (1000, 600), (80, 60)));
     assert_eq!(layout, before);
+}
+
+#[test]
+fn state_keeps_how_tabs_and_panes_look() -> anyhow::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("workspaces.toml");
+    let mut expected = state();
+    let tab = &mut expected.workspaces[0].tabs[0];
+    tab.name = None;
+    tab.number = 7;
+    tab.maximized = true;
+    tab.next_pane_number = 4;
+    tab.layout.split(
+        PaneId(1),
+        Axis::Horizontal,
+        0.7,
+        PaneId(2),
+        SessionId(2),
+        SessionDescriptor {
+            directory: Some("/tmp/with space".into()),
+            ..Default::default()
+        },
+    )?;
+    tab.panes = vec![
+        PaneLabel {
+            pane: PaneId(1),
+            number: 1,
+            name: None,
+        },
+        PaneLabel {
+            pane: PaneId(2),
+            number: 3,
+            name: Some("logs".into()),
+        },
+    ];
+    expected.save(&path)?;
+    assert_eq!(WorkspaceState::load(&path)?, Some(expected.clone()));
+    expected.workspaces[0].tabs[0].panes[1].name = Some(" ".into());
+    assert!(expected.validate().is_err());
+    Ok(())
+}
+
+#[test]
+fn a_file_put_aside_is_never_overwritten() -> anyhow::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("workspaces.toml");
+    for content in ["first", "second"] {
+        std::fs::write(&path, content)?;
+        set_aside(&path)?;
+        assert!(!path.exists());
+    }
+    let read = |name: &str| std::fs::read_to_string(directory.path().join(name));
+    assert_eq!(read("workspaces.toml.broken")?, "first");
+    assert_eq!(read("workspaces.toml.broken-2")?, "second");
+    Ok(())
 }

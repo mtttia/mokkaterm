@@ -38,6 +38,7 @@ What MokkaTerm asks, pastes and reacts to. Every flag is a switch and the whole 
 
 | Setting | Default | Effect |
 | --- | --- | --- |
+| Reopen tabs and panes at launch | on | [Brings back](../tabs-and-panes/#tabs-and-panes-at-the-next-launch) the last tabs with new shells in the same folders. Turning it off deletes the saved state. |
 | Scroll to the prompt when you type | on | Typing or pasting while you read history brings the view back to the bottom. |
 | Ask for attention on the bell | on | Bounces the Dock icon when a program rings the terminal bell. |
 | Open new tabs next to the current one | off | Otherwise a new tab goes to the end of the tab bar. |

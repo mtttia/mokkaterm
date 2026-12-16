@@ -195,13 +195,32 @@ impl Root {
     fn show_reopened(
         &mut self,
         closed: &ClosedTab,
-        mut views: HashMap<PaneId, Entity<View>>,
+        views: HashMap<PaneId, Entity<View>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Every pane of the layout got its session above.
-        if closed.panes().iter().any(|(id, _)| !views.contains_key(id)) {
+        let Some(tab) = self.rebuild_tab(closed, views, window, cx) else {
             return;
+        };
+        let at = closed.index.min(self.tabs.len());
+        self.tabs.insert(at, tab);
+        self.rename_tab = None;
+        self.rename_pane = None;
+        self.select_tab(at, window, cx);
+    }
+
+    /// The tab `closed` describes, with new ids and `views` in its panes, ready to be put
+    /// in the bar.
+    pub(crate) fn rebuild_tab(
+        &mut self,
+        closed: &ClosedTab,
+        mut views: HashMap<PaneId, Entity<View>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Tab> {
+        // Every pane of the layout needs its view.
+        if closed.panes().iter().any(|(id, _)| !views.contains_key(id)) {
+            return None;
         }
         let tab_id = self.next_id;
         let mut next = tab_id + 1;
@@ -218,24 +237,17 @@ impl Root {
         for (id, view) in &panes {
             Self::observe_pane(view, *id, window, cx);
         }
-        let at = closed.index.min(self.tabs.len());
-        self.tabs.insert(
-            at,
-            Tab {
-                id: restored.id,
-                name: restored.name,
-                number: restored.number,
-                layout: restored.layout,
-                focused: restored.focused,
-                maximized: restored.maximized,
-                panes,
-                pane_names: restored.pane_names,
-                next_pane_number: restored.next_pane_number,
-                pane_numbers: restored.pane_numbers,
-            },
-        );
-        self.rename_tab = None;
-        self.rename_pane = None;
-        self.select_tab(at, window, cx);
+        Some(Tab {
+            id: restored.id,
+            name: restored.name,
+            number: restored.number,
+            layout: restored.layout,
+            focused: restored.focused,
+            maximized: restored.maximized,
+            panes,
+            pane_names: restored.pane_names,
+            next_pane_number: restored.next_pane_number,
+            pane_numbers: restored.pane_numbers,
+        })
     }
 }

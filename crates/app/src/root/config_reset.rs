@@ -44,7 +44,27 @@ impl Root {
         match Preferences::reset_file(&self.path) {
             Ok(_) => {
                 self.config_problem = None;
-                self.new_tab(window, cx);
+                // The tabs saved before the file broke are still wanted.
+                let (state, problem) = self.session.load();
+                match state.map(|state| prepare_restore(&self.preferences, state)) {
+                    Some(Ok(restore)) => {
+                        if let Err(error) = self.show_restored(restore, window, cx) {
+                            self.error = Some(tr(
+                                "error.open_session",
+                                &[("error", &format!("{error:#}"))],
+                            ));
+                        }
+                    }
+                    Some(Err(error)) => {
+                        let message = self.session.put_aside(&format!("{error:#}"));
+                        self.new_tab(window, cx);
+                        self.error = Some(message);
+                    }
+                    None => {
+                        self.new_tab(window, cx);
+                        self.error = problem;
+                    }
+                }
             }
             Err(error) => {
                 // Say why it did not work and ask again: the app has nothing to show yet.
