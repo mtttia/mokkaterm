@@ -12,7 +12,7 @@ format = "UDZO"
 files = [app]
 symlinks = {"Applications": "/Applications"}
 background = defines["background"]  # noqa: F821
-badge_icon = defines["icon"]  # noqa: F821
+icon = defines["icon"]  # noqa: F821 - the icon of the mounted volume
 
 window_rect = ((200, 140), (660, 400))
 default_view = "icon-view"

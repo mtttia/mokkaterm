@@ -71,7 +71,12 @@ jobs:
 
       - name: Install dmgbuild
         # Lays out the installer window (background, icon positions) without the Finder.
-        run: python3 -m pip install --user dmgbuild && echo "$(python3 -m site --user-base)/bin" >> "$GITHUB_PATH"
+        # In a virtual environment: the runner's Python is managed by Homebrew and refuses
+        # to install into itself (PEP 668).
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dmgbuild"
+          "$RUNNER_TEMP/dmgbuild/bin/pip" install dmgbuild
+          echo "$RUNNER_TEMP/dmgbuild/bin" >> "$GITHUB_PATH"
 
       - name: Package
         run: scripts/package-macos.sh "${{ steps.version.outputs.version }}"
