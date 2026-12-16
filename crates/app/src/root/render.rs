@@ -102,8 +102,15 @@ impl Root {
             // A notification waits in this tab: tinted ground and bold accent text, so it
             // reads at a glance among the quiet tabs; the dots stay for process state.
             let notified = self.notified_tabs.contains(&tab.id);
+            let id = tab.id;
             tabs = tabs.child(
                 div()
+                    // Another tab dragged past the middle of this one takes its place.
+                    .on_drag_move(cx.listener(
+                        move |root, event: &gpui::DragMoveEvent<TabDrag>, window, cx| {
+                            root.drag_tab(id, event, window, cx)
+                        },
+                    ))
                     .flex()
                     .flex_col()
                     .flex_none()
@@ -118,6 +125,7 @@ impl Root {
                             .child(
                                 div()
                                     .id(("tab", tab.id))
+                                    .h_full()
                                     .px_3()
                                     .cursor_pointer()
                                     .max_w(px(180.))
@@ -155,7 +163,8 @@ impl Root {
                                     })
                                     .on_click(cx.listener(move |root, _, window, cx| {
                                         root.select_tab(index, window, cx)
-                                    })),
+                                    }))
+                                    .on_drag(TabDrag(tab.id), |_, _, _, cx| cx.new(|_| DragGhost)),
                             )
                             .child(
                                 div()
@@ -264,6 +273,20 @@ impl Root {
         let header_height = tab_bar_height(self.tabs.len(), window.is_fullscreen());
         for (id, bounds) in tab.placements(window, header_height) {
             if let Some(view) = tab.panes.get(&id) {
+                // The window is transparent, so the space between panes is painted. Only
+                // that space: under a pane it would undo the terminal's own opacity.
+                if tab.panes.len() > 1 && !tab.maximized {
+                    region = region.child(
+                        div()
+                            .absolute()
+                            .left(px(bounds.x - PANE_GAP))
+                            .top(px(bounds.y - header_height - PANE_GAP))
+                            .w(px(bounds.width + PANE_GAP * 2.))
+                            .h(px(bounds.height + PANE_GAP * 2.))
+                            .border(px(PANE_GAP))
+                            .border_color(rgb(border)),
+                    );
+                }
                 region = region.child(
                     div()
                         .id(("pane", id.0))
@@ -322,7 +345,14 @@ impl Root {
                 );
             }
         }
+        // Last, so the handles are above the panes they separate.
         region
+            .children(self.divider_handles(tab, chrome, window))
+            .on_drag_move(cx.listener(
+                |root, event: &gpui::DragMoveEvent<DividerDrag>, window, cx| {
+                    root.drag_divider(event, window, cx)
+                },
+            ))
     }
     fn status_bar(&self, chrome: Chrome, cx: &Context<Self>) -> impl IntoElement {
         let Chrome {

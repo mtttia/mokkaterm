@@ -126,3 +126,19 @@ fn every_default_shortcut_can_be_shown_in_the_menu_bar() {
         }
     }
 }
+
+#[test]
+fn a_dragged_tab_moves_once_the_pointer_passes_the_middle_of_another() {
+    // The tab over the pointer spans 100..200 and sits to the right of the dragged one.
+    let right = |pointer| reorder_target(pointer, (100., 100.), 2, 0);
+    assert_eq!(right(149.), None);
+    assert_eq!(right(151.), Some(2));
+    // To the left it is the other half.
+    let left = |pointer| reorder_target(pointer, (100., 100.), 0, 2);
+    assert_eq!(left(151.), None);
+    assert_eq!(left(149.), Some(0));
+    // Not over that tab, or over itself: nothing moves.
+    assert_eq!(right(250.), None);
+    assert_eq!(left(99.), None);
+    assert_eq!(reorder_target(160., (100., 100.), 1, 1), None);
+}

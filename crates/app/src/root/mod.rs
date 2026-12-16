@@ -5,6 +5,7 @@ mod attention;
 mod closed;
 mod config_reset;
 mod context_menu;
+mod drag;
 mod keys;
 mod palette;
 mod panes;
@@ -18,6 +19,7 @@ pub(crate) use activity::*;
 pub(crate) use attention::*;
 pub(crate) use closed::*;
 pub(crate) use context_menu::*;
+pub(crate) use drag::*;
 pub(crate) use palette::CommandPalette;
 pub(crate) use paste::*;
 

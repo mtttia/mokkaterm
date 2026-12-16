@@ -135,21 +135,27 @@ impl Tab {
         }
         self.tiled_placements(window, header_height)
     }
+    /// Size in pixels of the region the panes share.
+    pub(crate) fn area(window: &Window, header_height: f32) -> (u16, u16) {
+        let size = window.viewport_size();
+        (
+            f32::from(size.width).clamp(1., u16::MAX as f32) as u16,
+            (f32::from(size.height) - header_height - STATUS_BAR_HEIGHT).clamp(1., u16::MAX as f32)
+                as u16,
+        )
+    }
     pub(crate) fn tiled_placements(
         &self,
         window: &Window,
         header_height: f32,
     ) -> Vec<(PaneId, PaneBounds)> {
-        let size = window.viewport_size();
-        let width = f32::from(size.width).clamp(1., u16::MAX as f32) as u16;
-        let height = (f32::from(size.height) - header_height - STATUS_BAR_HEIGHT)
-            .clamp(1., u16::MAX as f32) as u16;
+        let (width, height) = Self::area(window, header_height);
         self.layout
             .placements(width, height, 1, 1)
             .unwrap_or_default()
             .into_iter()
             .map(|p| {
-                let gap = if self.panes.len() > 1 { 2. } else { 0. };
+                let gap = if self.panes.len() > 1 { PANE_GAP } else { 0. };
                 (
                     p.pane,
                     PaneBounds {

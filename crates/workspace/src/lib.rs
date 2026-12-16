@@ -104,6 +104,60 @@ pub struct Placement {
     pub session: SessionId,
     pub rect: CellRect,
 }
+/// The boundary between the two sides of a split, which the pointer can drag.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Divider {
+    /// The turns from the root to the split: `false` takes the first side.
+    pub path: Vec<bool>,
+    pub axis: Axis,
+    /// What the split shares out between its sides.
+    pub area: CellRect,
+    /// Where the second side starts: a column when the sides are next to each
+    /// other, a line when they are stacked.
+    pub at: u16,
+}
+
+/// The areas of the two sides of a split, neither smaller than what its panes need.
+fn split_rect(
+    rect: CellRect,
+    axis: Axis,
+    ratio: f32,
+    first: (u32, u32),
+    second: (u32, u32),
+) -> (CellRect, CellRect) {
+    match axis {
+        Axis::Horizontal => {
+            let split = ((f32::from(rect.columns) * ratio).round() as u16)
+                .clamp(first.0 as u16, rect.columns - second.0 as u16);
+            (
+                CellRect {
+                    columns: split,
+                    ..rect
+                },
+                CellRect {
+                    x: rect.x + split,
+                    columns: rect.columns - split,
+                    ..rect
+                },
+            )
+        }
+        Axis::Vertical => {
+            let split = ((f32::from(rect.lines) * ratio).round() as u16)
+                .clamp(first.1 as u16, rect.lines - second.1 as u16);
+            (
+                CellRect {
+                    lines: split,
+                    ..rect
+                },
+                CellRect {
+                    y: rect.y + split,
+                    lines: rect.lines - split,
+                    ..rect
+                },
+            )
+        }
+    }
+}
 
 impl Layout {
     /// Place a pane beside a target in the requested direction, reorienting the
@@ -327,58 +381,124 @@ impl Layout {
                 first,
                 second,
             } => {
-                let a = first.minimum(u32::from(min_columns), u32::from(min_lines));
-                let b = second.minimum(u32::from(min_columns), u32::from(min_lines));
-                match axis {
-                    Axis::Horizontal => {
-                        let split = ((f32::from(rect.columns) * ratio).round() as u16)
-                            .clamp(a.0 as u16, rect.columns - b.0 as u16);
-                        first.place(
-                            CellRect {
-                                columns: split,
-                                ..rect
-                            },
-                            min_columns,
-                            min_lines,
-                            output,
-                        );
-                        second.place(
-                            CellRect {
-                                x: rect.x + split,
-                                columns: rect.columns - split,
-                                ..rect
-                            },
-                            min_columns,
-                            min_lines,
-                            output,
-                        );
-                    }
-                    Axis::Vertical => {
-                        let split = ((f32::from(rect.lines) * ratio).round() as u16)
-                            .clamp(a.1 as u16, rect.lines - b.1 as u16);
-                        first.place(
-                            CellRect {
-                                lines: split,
-                                ..rect
-                            },
-                            min_columns,
-                            min_lines,
-                            output,
-                        );
-                        second.place(
-                            CellRect {
-                                y: rect.y + split,
-                                lines: rect.lines - split,
-                                ..rect
-                            },
-                            min_columns,
-                            min_lines,
-                            output,
-                        );
-                    }
-                }
+                let minimum =
+                    |side: &Layout| side.minimum(u32::from(min_columns), u32::from(min_lines));
+                let (a, b) = split_rect(rect, *axis, *ratio, minimum(first), minimum(second));
+                first.place(a, min_columns, min_lines, output);
+                second.place(b, min_columns, min_lines, output);
             }
         }
+    }
+    /// The dividers of a viewport laid out as [`Self::placements`] does with panes
+    /// as small as one cell, outer splits before the ones inside them.
+    pub fn dividers(&self, columns: u16, lines: u16) -> Vec<Divider> {
+        fn walk(layout: &Layout, area: CellRect, path: &mut Vec<bool>, out: &mut Vec<Divider>) {
+            let Layout::Split {
+                axis,
+                ratio,
+                first,
+                second,
+            } = layout
+            else {
+                return;
+            };
+            let (a, b) = split_rect(
+                area,
+                *axis,
+                *ratio,
+                first.minimum(1, 1),
+                second.minimum(1, 1),
+            );
+            out.push(Divider {
+                path: path.clone(),
+                axis: *axis,
+                area,
+                at: match axis {
+                    Axis::Horizontal => b.x,
+                    Axis::Vertical => b.y,
+                },
+            });
+            for (turn, side, rect) in [(false, first, a), (true, second, b)] {
+                path.push(turn);
+                walk(side, rect, path, out);
+                path.pop();
+            }
+        }
+        let mut out = Vec::new();
+        if self.placements(columns, lines, 1, 1).is_ok() {
+            let area = CellRect {
+                x: 0,
+                y: 0,
+                columns,
+                lines,
+            };
+            walk(self, area, &mut Vec::new(), &mut out);
+        }
+        out
+    }
+    /// Move the divider of the split at `path` to `position`, a column or a line of a
+    /// viewport of `size` (columns, lines). Each side keeps a tenth of the area, and
+    /// room for its panes at `minimum` (columns, lines) each. `false` when nothing moved.
+    pub fn move_divider(
+        &mut self,
+        path: &[bool],
+        position: f32,
+        size: (u16, u16),
+        minimum: (u16, u16),
+    ) -> bool {
+        let Some(divider) = self
+            .dividers(size.0, size.1)
+            .into_iter()
+            .find(|divider| divider.path == path)
+        else {
+            return false;
+        };
+        let mut node = self;
+        for &turn in path {
+            let Self::Split { first, second, .. } = node else {
+                return false;
+            };
+            node = if turn { second } else { first };
+        }
+        let Self::Split {
+            ratio,
+            first,
+            second,
+            ..
+        } = node
+        else {
+            return false;
+        };
+        let need = |side: &Layout| side.minimum(u32::from(minimum.0), u32::from(minimum.1));
+        let (start, length, first_need, second_need) = match divider.axis {
+            Axis::Horizontal => (
+                divider.area.x,
+                u32::from(divider.area.columns),
+                need(first).0,
+                need(second).0,
+            ),
+            Axis::Vertical => (
+                divider.area.y,
+                u32::from(divider.area.lines),
+                need(first).1,
+                need(second).1,
+            ),
+        };
+        let tenth = length.div_ceil(10);
+        let lowest = tenth.max(first_need);
+        let highest = length.saturating_sub(tenth.max(second_need));
+        if lowest > highest || !position.is_finite() {
+            return false;
+        }
+        let at = (position - f32::from(start))
+            .round()
+            .clamp(lowest as f32, highest as f32);
+        let moved = at / length as f32;
+        if (*ratio - moved).abs() < f32::EPSILON {
+            return false;
+        }
+        *ratio = moved;
+        true
     }
     /// Number of panes (leaves) in the layout.
     pub fn pane_count(&self) -> usize {

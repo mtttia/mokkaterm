@@ -253,6 +253,10 @@ impl View {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // A divider, a tab or files being dragged across is not meant for the program.
+        if cx.has_active_drag() {
+            return;
+        }
         self.last_mouse = Some(event.position);
         self.link_modifier_held = link_modifier(event.modifiers);
         self.update_hover_link(cx);
@@ -316,6 +320,9 @@ impl View {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if cx.has_active_drag() {
+            return;
+        }
         let mode = *self.terminal.term().mode();
         if !self.selecting
             && mode.intersects(TermMode::MOUSE_MODE)
