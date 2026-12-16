@@ -35,4 +35,6 @@ pub(crate) fn cell_metrics(cx: &App, font: &gpui::Font, size: f32) -> (f32, f32)
         .max(1.0);
     (cell_w, (size * 1.36).ceil())
 }
+/// Space around each pane of a split tab, painted with the theme's border colour.
+pub(crate) const PANE_GAP: f32 = 2.;
 pub(crate) const PANE_TITLE_HEIGHT: f32 = 24.;

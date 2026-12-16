@@ -6,6 +6,7 @@ use mokkaterm_config::shortcuts as keymap;
 impl Root {
     pub(crate) fn rebuild_bindings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.bindings = std::rc::Rc::new(Bindings::new(&self.preferences));
+        app_menu::install(cx, &self.bindings);
         self.sync_views(window, cx);
         self.save_preferences(window, cx);
     }

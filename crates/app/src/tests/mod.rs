@@ -4,6 +4,7 @@ use crate::*;
 
 mod input;
 mod links;
+mod menus;
 mod modal;
 mod paint;
 mod shell;

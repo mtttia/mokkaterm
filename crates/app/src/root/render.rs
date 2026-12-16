@@ -21,6 +21,22 @@ impl Render for Root {
                     cx.quit();
                 }
             }))
+            .on_action(
+                cx.listener(|root, action: &app_menu::MenuCommand, window, cx| {
+                    root.menu_command(action, window, cx)
+                }),
+            )
+            .on_action(cx.listener(|root, _: &gpui_component::input::Copy, _, cx| {
+                root.menu_clipboard(false, cx)
+            }))
+            .on_action(
+                cx.listener(|root, _: &gpui_component::input::Paste, _, cx| {
+                    root.menu_clipboard(true, cx)
+                }),
+            )
+            .on_action(|_: &app_menu::Minimize, window, _| window.minimize_window())
+            .on_action(|_: &app_menu::Zoom, window, _| window.zoom_window())
+            .on_action(|_: &app_menu::FullScreen, window, _| window.toggle_fullscreen())
             .on_mouse_move(cx.listener(|root, event: &MouseMoveEvent, window, cx| {
                 if root.opacity_drag.is_some() && event.pressed_button == Some(MouseButton::Left) {
                     root.opacity_from_pointer(event.position.x, window, cx);
@@ -47,6 +63,9 @@ impl Render for Root {
             );
         root = self.body(root, chrome, window, cx);
         root = root.child(self.status_bar(chrome, cx));
+        if let Some(menu) = &self.context_menu {
+            root = root.child(self.context_menu_view(menu, chrome, window, cx));
+        }
         if let Some(palette) = &self.palette {
             root = root.child(self.palette_view(palette, chrome, cx));
         }
@@ -83,8 +102,15 @@ impl Root {
             // A notification waits in this tab: tinted ground and bold accent text, so it
             // reads at a glance among the quiet tabs; the dots stay for process state.
             let notified = self.notified_tabs.contains(&tab.id);
+            let id = tab.id;
             tabs = tabs.child(
                 div()
+                    // Another tab dragged past the middle of this one takes its place.
+                    .on_drag_move(cx.listener(
+                        move |root, event: &gpui::DragMoveEvent<TabDrag>, window, cx| {
+                            root.drag_tab(id, event, window, cx)
+                        },
+                    ))
                     .flex()
                     .flex_col()
                     .flex_none()
@@ -99,6 +125,7 @@ impl Root {
                             .child(
                                 div()
                                     .id(("tab", tab.id))
+                                    .h_full()
                                     .px_3()
                                     .cursor_pointer()
                                     .max_w(px(180.))
@@ -136,7 +163,8 @@ impl Root {
                                     })
                                     .on_click(cx.listener(move |root, _, window, cx| {
                                         root.select_tab(index, window, cx)
-                                    })),
+                                    }))
+                                    .on_drag(TabDrag(tab.id), |_, _, _, cx| cx.new(|_| DragGhost)),
                             )
                             .child(
                                 div()
@@ -245,6 +273,20 @@ impl Root {
         let header_height = tab_bar_height(self.tabs.len(), window.is_fullscreen());
         for (id, bounds) in tab.placements(window, header_height) {
             if let Some(view) = tab.panes.get(&id) {
+                // The window is transparent, so the space between panes is painted. Only
+                // that space: under a pane it would undo the terminal's own opacity.
+                if tab.panes.len() > 1 && !tab.maximized {
+                    region = region.child(
+                        div()
+                            .absolute()
+                            .left(px(bounds.x - PANE_GAP))
+                            .top(px(bounds.y - header_height - PANE_GAP))
+                            .w(px(bounds.width + PANE_GAP * 2.))
+                            .h(px(bounds.height + PANE_GAP * 2.))
+                            .border(px(PANE_GAP))
+                            .border_color(rgb(border)),
+                    );
+                }
                 region = region.child(
                     div()
                         .id(("pane", id.0))
@@ -266,6 +308,21 @@ impl Root {
                             MouseButton::Left,
                             cx.listener(move |root, _, window, cx| root.focus_pane(id, window, cx)),
                         )
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(move |root, event: &MouseDownEvent, window, cx| {
+                                root.open_context_menu(id, event.position, window, cx)
+                            }),
+                        )
+                        // Files dragged from the Finder or elsewhere type their paths.
+                        .drag_over::<gpui::ExternalPaths>(move |style, _, _, _| {
+                            style.border_color(rgb(accent))
+                        })
+                        .on_drop(cx.listener(
+                            move |root, paths: &gpui::ExternalPaths, window, cx| {
+                                root.drop_on_pane(id, paths.paths(), window, cx)
+                            },
+                        ))
                         .when(tab.panes.len() > 1, |pane| {
                             let name = self
                                 .rename_pane
@@ -288,7 +345,14 @@ impl Root {
                 );
             }
         }
+        // Last, so the handles are above the panes they separate.
         region
+            .children(self.divider_handles(tab, chrome, window))
+            .on_drag_move(cx.listener(
+                |root, event: &gpui::DragMoveEvent<DividerDrag>, window, cx| {
+                    root.drag_divider(event, window, cx)
+                },
+            ))
     }
     fn status_bar(&self, chrome: Chrome, cx: &Context<Self>) -> impl IntoElement {
         let Chrome {

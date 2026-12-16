@@ -419,3 +419,108 @@ fn joining_layouts_keeps_every_pane_and_rejects_collisions() -> anyhow::Result<(
     assert_eq!(target, snapshot);
     Ok(())
 }
+
+#[test]
+fn renumbering_keeps_the_shape_and_asks_once_for_each_pane() {
+    let mut layout = pane(1);
+    layout
+        .split(
+            PaneId(1),
+            Axis::Vertical,
+            0.3,
+            PaneId(2),
+            SessionId(2),
+            SessionDescriptor::default(),
+        )
+        .unwrap();
+    let mut asked = Vec::new();
+    layout.renumber(&mut |old| {
+        asked.push(old);
+        (PaneId(old.0 + 10), SessionId(old.0 + 20))
+    });
+    assert_eq!(asked, [PaneId(1), PaneId(2)]);
+    assert!(layout.contains_pane(PaneId(11)) && layout.contains_pane(PaneId(12)));
+    let Layout::Split { ratio, axis, .. } = &layout else {
+        panic!("{layout:?}");
+    };
+    assert_eq!((*ratio, *axis), (0.3, Axis::Vertical));
+}
+
+/// Pane 1 beside a stack of panes 2 and 3.
+fn beside_a_stack() -> Layout {
+    let mut layout = pane(1);
+    for (target, axis, new) in [(1, Axis::Horizontal, 2), (2, Axis::Vertical, 3)] {
+        layout
+            .split(
+                PaneId(target),
+                axis,
+                0.5,
+                PaneId(new),
+                SessionId(new),
+                SessionDescriptor::default(),
+            )
+            .unwrap();
+    }
+    layout
+}
+
+fn rect_of(layout: &Layout, pane: u64) -> (u16, u16, u16, u16) {
+    let rect = layout
+        .placements(1000, 600, 1, 1)
+        .unwrap()
+        .into_iter()
+        .find(|placement| placement.pane == PaneId(pane))
+        .unwrap()
+        .rect;
+    (rect.x, rect.y, rect.columns, rect.lines)
+}
+
+#[test]
+fn every_split_has_a_divider_where_its_second_side_starts() {
+    let dividers = beside_a_stack().dividers(1000, 600);
+    assert_eq!(dividers.len(), 2);
+    let (outer, inner) = (&dividers[0], &dividers[1]);
+    assert_eq!(
+        (outer.path.clone(), outer.axis, outer.at),
+        (vec![], Axis::Horizontal, 500)
+    );
+    assert_eq!(
+        (inner.path.clone(), inner.axis, inner.at),
+        (vec![true], Axis::Vertical, 300)
+    );
+    // The inner one only spans the side it divides.
+    assert_eq!((inner.area.x, inner.area.columns), (500, 500));
+    assert!(pane(1).dividers(1000, 600).is_empty());
+}
+
+#[test]
+fn dragging_a_divider_moves_only_its_split() {
+    let mut layout = beside_a_stack();
+    assert!(layout.move_divider(&[true], 420., (1000, 600), (80, 60)));
+    assert_eq!(rect_of(&layout, 1), (0, 0, 500, 600));
+    assert_eq!(rect_of(&layout, 2), (500, 0, 500, 420));
+    assert_eq!(rect_of(&layout, 3), (500, 420, 500, 180));
+    assert!(layout.move_divider(&[], 333., (1000, 600), (80, 60)));
+    assert_eq!(rect_of(&layout, 1), (0, 0, 333, 600));
+    assert_eq!(rect_of(&layout, 2), (333, 0, 667, 420));
+    // Nothing changes when the pointer stays put.
+    assert!(!layout.move_divider(&[], 333., (1000, 600), (80, 60)));
+}
+
+#[test]
+fn a_dragged_divider_leaves_room_on_both_sides() {
+    let mut layout = beside_a_stack();
+    // A tenth of the area, or what the panes of that side need if that is more.
+    layout.move_divider(&[], -50., (1000, 600), (80, 60));
+    assert_eq!(rect_of(&layout, 1).2, 100);
+    layout.move_divider(&[], 5000., (1000, 600), (150, 60));
+    assert_eq!(rect_of(&layout, 1).2, 850);
+    layout.move_divider(&[true], 0., (1000, 600), (80, 200));
+    assert_eq!(rect_of(&layout, 2).3, 200);
+    let before = layout.clone();
+    // No room to move in, a path that ends on a pane, or a pointer that is nowhere.
+    assert!(!layout.move_divider(&[], 400., (1000, 600), (600, 60)));
+    assert!(!layout.move_divider(&[false], 400., (1000, 600), (80, 60)));
+    assert!(!layout.move_divider(&[], f32::NAN, (1000, 600), (80, 60)));
+    assert_eq!(layout, before);
+}

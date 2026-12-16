@@ -22,6 +22,9 @@ pub(crate) enum Do {
     ThemeMode(Theme),
     Option(OptionAsAlt),
     OpenSettings(SettingsPage),
+    /// The clipboard, from the menu of a right click; not listed in the palette.
+    Copy,
+    Paste,
     Quit,
 }
 

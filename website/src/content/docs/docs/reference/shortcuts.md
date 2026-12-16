@@ -13,6 +13,7 @@ Defaults below. Every shortcut except the fixed ones can be changed in **Setting
 | --- | --- | --- |
 | New tab | `Cmd-T` | `Ctrl-Shift-T` |
 | Close tab | `Cmd-W` | `Ctrl-Shift-W` |
+| Reopen closed tab | `Cmd-Shift-T` | `Ctrl-Alt-Shift-T` |
 | Rename tab | `Cmd-Shift-R` | `Ctrl-Shift-R` |
 | Reorder tab | `Cmd-Option-Shift-PageUp` / `PageDown` | `Ctrl-Alt-Shift-PageUp` / `PageDown` |
 | Merge tab into the pane layout of the tab on the left / right | `Cmd-Option-Shift-J` / `K` | `Ctrl-Alt-Shift-J` / `K` |
@@ -26,6 +27,7 @@ Defaults below. Every shortcut except the fixed ones can be changed in **Setting
 | Move pane | `Cmd-Option-Shift-←` / `→` | `Ctrl-Alt-Shift-←` / `→` |
 | Resize pane | `Cmd-Option-↑` / `↓` | `Ctrl-Alt-↑` / `↓` |
 | Increase / decrease font | `Cmd-+` / `Cmd--` | `Ctrl-Shift-+` / `Ctrl-Shift--` |
+| Clear screen and scrollback | `Cmd-K` | `Ctrl-Shift-K` |
 | Command palette | `Cmd-Shift-P` | `Ctrl-Shift-P` |
 | Settings | `Cmd-,` | `Ctrl-Shift-,` |
 | Scroll history | `Shift-PageUp` / `Shift-PageDown` | `Shift-PageUp` / `Shift-PageDown` |
@@ -37,6 +39,6 @@ In settings, `Esc` closes the theme editor or returns to the terminal.
 
 ## Action ids for the config file
 
-Used under `[shortcuts]`: `tab.new`, `tab.close`, `tab.rename`, `tab.next`, `tab.previous`, `tab.move_left`, `tab.move_right`, `tab.to_pane_left`, `tab.to_pane_right`, `pane.split_horizontal`, `pane.split_vertical`, `pane.close`, `pane.maximize`, `pane.to_new_tab`, `pane.next`, `pane.previous`, `pane.move_next`, `pane.move_previous`, `palette.open`, `pane.grow`, `pane.shrink`, `mode.tab`, `mode.pane`, `mode.resize`, `font.increase`, `font.decrease`, `settings`.
+Used under `[shortcuts]`: `tab.new`, `tab.close`, `tab.reopen`, `tab.rename`, `tab.next`, `tab.previous`, `tab.move_left`, `tab.move_right`, `tab.to_pane_left`, `tab.to_pane_right`, `pane.split_horizontal`, `pane.split_vertical`, `pane.close`, `pane.maximize`, `pane.to_new_tab`, `pane.next`, `pane.previous`, `pane.move_next`, `pane.move_previous`, `palette.open`, `pane.grow`, `pane.shrink`, `mode.tab`, `mode.pane`, `mode.resize`, `font.increase`, `font.decrease`, `settings`, `terminal.clear`.
 
-A value replaces all default combinations of that action. See [Configuration](../configuration/).
+A value replaces all default combinations of that action. `tab.reopen` and `terminal.clear` were added later: if your file already gives their keys to another action, your choice wins and they stay without a shortcut. See [Configuration](../configuration/).

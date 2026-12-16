@@ -13,7 +13,8 @@ use std::{cell::RefCell, rc::Rc};
 use alacritty_terminal::{
     event::{Event, EventListener},
     grid::Dimensions,
-    term::{Config, MIN_COLUMNS, MIN_SCREEN_LINES, Osc52, Term},
+    index::Line,
+    term::{Config, MIN_COLUMNS, MIN_SCREEN_LINES, Osc52, Term, TermMode, cell::Flags},
     vte::ansi::Processor,
 };
 
@@ -178,6 +179,46 @@ impl Terminal {
     pub fn scroll_to_bottom(&mut self) {
         self.term
             .scroll_display(alacritty_terminal::grid::Scroll::Bottom);
+    }
+
+    /// Forget the scrollback and the screen above the line being typed, which moves to the
+    /// top. When the shell marks its prompts, the whole prompt stays. A full-screen program
+    /// draws its own screen, so there is nothing to clear there. Returns whether it cleared.
+    pub fn clear(&mut self) -> bool {
+        if self.term.mode().contains(TermMode::ALT_SCREEN) {
+            return false;
+        }
+        let cursor = self.term.grid().cursor.point.line;
+        let mut first = cursor;
+        if !self.shell.command_running()
+            && let Some(prompt) = shell::prompt_blocks(&self.term).last()
+            && prompt.first <= cursor
+            && cursor <= prompt.last + 1
+        {
+            first = prompt.first.max(Line(0));
+        }
+        // Lines that wrap onto the first one kept are part of it.
+        let last_column = self.term.last_column();
+        while first > Line(0)
+            && self.term.grid()[first - 1usize][last_column]
+                .flags
+                .contains(Flags::WRAPLINE)
+        {
+            first -= 1;
+        }
+        self.scroll_to_bottom();
+        self.term.selection = None;
+        self.selection_anchor = None;
+        self.links.set_highlight(None);
+        if first > Line(0) {
+            let lines = Line(self.term.screen_lines() as i32);
+            let grid = self.term.grid_mut();
+            grid.scroll_up(&(Line(0)..lines), first.0 as usize);
+            grid.cursor.point.line -= first.0 as usize;
+        }
+        self.term.grid_mut().clear_history();
+        self.refresh_search();
+        true
     }
 
     pub fn has_selection(&self) -> bool {

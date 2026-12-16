@@ -36,6 +36,10 @@ impl Root {
             cx.stop_propagation();
             return;
         }
+        if self.context_menu.is_some() && self.context_menu_key(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         if self.settings && self.capture_shortcut(event, window, cx) {
             cx.stop_propagation();
             return;
@@ -190,6 +194,7 @@ impl Root {
         match shortcut {
             GlobalShortcut::NewTab => self.new_tab(window, cx),
             GlobalShortcut::CloseTab => self.close_tab(self.active, window, cx),
+            GlobalShortcut::ReopenTab => self.reopen_tab(window, cx),
             GlobalShortcut::Settings => self.toggle_settings(window, cx),
             GlobalShortcut::CommandPalette => self.open_palette(window, cx),
             GlobalShortcut::SplitHorizontal => self.split_pane(Axis::Horizontal, window, cx),
@@ -226,6 +231,13 @@ impl Root {
                     && let Some(view) = tab.panes.get(&tab.focused)
                 {
                     view.update(cx, |view, cx| view.select_output(cx));
+                }
+            }
+            GlobalShortcut::ClearTerminal => {
+                if let Some(tab) = self.tabs.get(self.active)
+                    && let Some(view) = tab.panes.get(&tab.focused)
+                {
+                    view.update(cx, |view, cx| view.clear(cx));
                 }
             }
             GlobalShortcut::Find => {

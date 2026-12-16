@@ -16,6 +16,12 @@ MokkaTerm draws the grid interpreted by the engine of Alacritty (`alacritty_term
 - OSC 52 clipboard **write**, never read.
 - On macOS the **BEL** character bounces the Dock icon when the app is inactive. Try it with `printf '\a'`. A program must actually send BEL: an external notification, such as one configured in Codex, is not intercepted.
 
+## Cursor and clearing
+
+Programs choose the cursor shape with DECSCUSR (`CSI n SP q`): block, underline or bar, as editors do for their insert mode. The blinking variants are drawn without blinking.
+
+`Cmd-K` (`Ctrl-Shift-K` on Linux) clears the screen and the scrollback, keeping the line being typed. With [shell integration](../configuration/) a prompt of several lines stays whole; without it only the cursor's line is kept. Full-screen programs are left alone.
+
 ## Shells and processes
 
 Commands are run by your shell or the system, not reimplemented: `ls`, `cd`, `git` and `ssh` work when available. Pane sessions run on a real PTY with job control, signals, resize and child processes. MokkaTerm is meant to work with Oh My Zsh, Oh My Posh, Starship, Powerlevel10k and Nerd Fonts when you have them installed.
